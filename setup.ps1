@@ -31,7 +31,8 @@ $Urls = @{
 }
 $RegKeys = @(
   "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$HostName",
-  "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName"
+  "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName",
+  "HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\$HostName"
 )
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
@@ -138,13 +139,13 @@ if ($Uninstall) {
   foreach ($k in $RegKeys) { if (Test-Path $k) { Remove-Item $k -Force; Say "   removed $k" } }
   if (Test-Path $Root) {
     Remove-Item $Root -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path $Root) { Say '   Some files are in use. Close Edge/Chrome and run Uninstall.bat again.' 'Yellow' }
+    if (Test-Path $Root) { Say '   Some files are in use. Close your browser (Edge, Chrome or Brave) and run Uninstall.bat again.' 'Yellow' }
     else { Say "   removed $Root (everything Setup downloaded, plus settings and log)" }
   } else { Say '   nothing was installed in your user folder' }
   if (Test-Path $OldRoot) { Remove-Item $OldRoot -Recurse -Force -ErrorAction SilentlyContinue }
   Say '   Python, yt-dlp, ffmpeg or Deno that you installed yourself were not touched.'
   Write-Host ''
-  Say 'Done. Last step: open edge://extensions and click Remove on "ClipCut for YouTube".' 'Green'
+  Say 'Done. Last step: on your browser Extensions page (edge://extensions, chrome://extensions or brave://extensions) click Remove on "ClipCut for YouTube".' 'Green'
   exit 0
 }
 
@@ -283,7 +284,7 @@ try {
   # the helper reads tools.json to know which programs to use
   Write-Text (Join-Path $Root 'tools.json') (ConvertTo-Json -InputObject $tools) $Utf8NoBom
 
-  # launcher Edge/Chrome start; written in the console code page so non-English folder names work
+  # launcher Edge/Chrome/Brave start; written in the console code page so non-English folder names work
   $oem = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
   $bat = "@echo off`r`n`"$pyExe`" `"%~dp0ytclip_host.py`" %*`r`n"
   Write-Text (Join-Path $HelpDir 'run_helper.bat') $bat $oem
@@ -305,7 +306,7 @@ try {
     New-Item -Path $k -Force | Out-Null
     Set-ItemProperty -Path $k -Name '(default)' -Value $manifestPath
   }
-  Say '   helper registered for Edge and Chrome'
+  Say '   helper registered for Edge, Chrome and Brave'
   Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
   if ((Test-Path $Bin) -and -not (Get-ChildItem $Bin -ErrorAction SilentlyContinue)) { Remove-Item $Bin -Force }
 
@@ -322,18 +323,18 @@ try {
   Say 'Setup finished.' 'Green'
   Write-Host ''
   Say 'FIRST TIME ONLY - load the extension in Edge:' 'White'
-  Say '  1. Edge opens the Extensions page (or type  edge://extensions  in the address bar).'
+  Say '  1. Open the Extensions page: Edge opens it now. In Chrome type  chrome://extensions , in Brave  brave://extensions .'
   Say '  2. Turn on "Developer mode" (left side, or bottom-left).'
   Say '  3. Click "Load unpacked", paste this folder path (already copied) and click "Select Folder":'
   Say "       $ExtDir" 'Yellow'
   Say '  4. Open any YouTube video. A scissors icon appears in the player bar, next to the settings gear.'
   Write-Host ''
   if ($script:Moved) {
-    Say 'IMPORTANT: the install folder was renamed. On edge://extensions click Remove on the old extension,' 'Yellow'
+    Say 'IMPORTANT: the install folder was renamed. On the Extensions page click Remove on the old extension,' 'Yellow'
     Say '           then do step 3 above with the new path.' 'Yellow'
     Write-Host ''
   }
-  Say 'UPDATING: if the extension is already loaded, click its reload button on edge://extensions,' 'White'
+  Say 'UPDATING: if the extension is already loaded, click its reload button on the Extensions page,' 'White'
   Say '          then reload your YouTube tabs.'
   Say 'If you later uninstall Python, yt-dlp, ffmpeg or Deno from your PC, run Setup.bat again.'
   try { Start-Process 'msedge.exe' -ArgumentList 'edge://extensions' } catch {}

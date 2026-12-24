@@ -11,7 +11,7 @@ No copying links, no typing times, no download websites.
 
 [![Download](https://img.shields.io/github/v/release/GamalOthman/ClipCut-for-YouTube?label=download&color=d93025)](https://github.com/GamalOthman/ClipCut-for-YouTube/releases/latest)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
-![Edge | Chrome](https://img.shields.io/badge/Edge%20%7C%20Chrome-111%2B-0A7CFF)
+![Edge | Chrome | Brave](https://img.shields.io/badge/Edge%20%7C%20Chrome%20%7C%20Brave-111%2B-0A7CFF)
 ![Powered by yt-dlp](https://img.shields.io/badge/powered%20by-yt--dlp-red)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
@@ -47,12 +47,12 @@ With ClipCut you press **`[`** where the part starts, **`]`** where it ends, and
 
 ## Install in 3 steps
 
-> **Needs:** Windows 10 or 11 (64-bit) and Microsoft Edge or Google Chrome.
+> **Needs:** Windows 10 or 11 (64-bit) and Microsoft Edge, Google Chrome or Brave.
 
 1. **Download** the latest `ClipCut-for-YouTube-vX.Y.Z.zip` from [**Releases**](https://github.com/GamalOthman/ClipCut-for-YouTube/releases/latest) and extract it.
    *Tip: if Windows warns about files from the internet, right-click the zip → Properties → tick **Unblock** → OK, then extract.*
 2. **Double-click `Setup.bat`.** It looks for Python, yt-dlp, ffmpeg and Deno on your PC, uses what's already there, and downloads only what's missing, into your own user folder. No admin rights needed. *(If Windows shows "Windows protected your PC", click **More info → Run anyway**.)*
-3. **Load the extension** (first time only). Setup opens the Extensions page and copies the folder path for you:
+3. **Load the extension** (first time only). Setup copies the folder path for you and opens Edge's Extensions page (in Chrome go to `chrome://extensions`, in Brave `brave://extensions`):
    turn on **Developer mode** → click **Load unpacked** → paste the path → **Select Folder**.
 
 Open any YouTube video: the ✂️ icon is in the player bar, next to the settings gear.
@@ -83,16 +83,16 @@ flowchart LR
   D --> F["📁 your clip"]
 ```
 
-Browsers don't let extensions run programs, so ClipCut has two parts. The **extension** reads where you are in the video and keeps the download queue. The **helper**, which Edge or Chrome start in the background, runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your PC and reports progress back. Everything happens on your computer.
+Browsers don't let extensions run programs, so ClipCut has two parts. The **extension** reads where you are in the video and keeps the download queue. The **helper**, which your browser starts in the background, runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your PC and reports progress back. Everything happens on your computer.
 
 ## Updating
 
 - **yt-dlp:** updates itself about once a week. If downloads suddenly stop working, open **Settings → Update tools**.
-- **ClipCut:** download the new release, run its `Setup.bat` (it skips anything you already have), then click reload on ClipCut in `edge://extensions` and refresh your YouTube tabs.
+- **ClipCut:** download the new release, run its `Setup.bat` (it skips anything you already have), then click reload on ClipCut on your browser's Extensions page and refresh your YouTube tabs.
 
 ## Uninstall
 
-Run `Uninstall.bat`, then click **Remove** on ClipCut in `edge://extensions`. This deletes everything Setup downloaded, plus settings and the log, from `%LOCALAPPDATA%\ClipCut`. Tools you installed yourself are never touched.
+Run `Uninstall.bat`, then click **Remove** on ClipCut on your browser's Extensions page (`edge://extensions`, `chrome://extensions` or `brave://extensions`). This deletes everything Setup downloaded, plus settings and the log, from `%LOCALAPPDATA%\ClipCut`. Tools you installed yourself are never touched.
 
 ## FAQ
 
@@ -123,7 +123,7 @@ Some networks, especially office networks, inspect or limit large downloads. Try
 <details>
 <summary><b>Mac, Linux or Firefox?</b></summary>
 
-Not yet. ClipCut is Windows-only for now, and works with Edge and Chrome (version 111 or newer).
+Not yet. ClipCut is Windows-only for now, and works with Edge, Chrome and Brave (version 111 or newer).
 </details>
 
 ## Troubleshooting
