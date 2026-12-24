@@ -35,7 +35,7 @@ With ClipCut you press **`[`** where the part starts, **`]`** where it ends, and
 | 🎯 **See exactly what you'll get** | The marked part glows yellow on the progress bar. Jump to a mark, nudge it by ±1 second, or **Preview** the clip before downloading. |
 | 🎬 **Video or audio** | MP4 or MKV up to 4K, or MP3 / M4A audio only. Optional precise cutting and file shrinking. |
 | 📥 **Keeps going in the background** | Leave the page, open other tabs, queue more downloads. Progress shows on the toolbar icon, and a Windows notification tells you when it's saved. |
-| 🖱️ **Right-click to grab a whole video** | Right-click any YouTube link → **Download whole video with ClipCut**. |
+| 🖱️ **Right-click to grab a whole video** | Right-click any YouTube link → **ClipCut for YouTube** → **Download whole video**, or just its audio. |
 | 🔐 **Works with your login** | Uses your YouTube sign-in from the browser, so "confirm you're not a bot" isn't a problem. Cookies never leave your PC. |
 | 🧘 **Stays out of the way** | No pop-ups and no floating panels. If you're just browsing, all you see is one small icon. |
 | ⚡ **Fast and up to date** | Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which keeps up with YouTube's changes. ClipCut updates it by itself once a week. |
@@ -63,6 +63,7 @@ Open any YouTube video: the ✂️ icon is in the player bar, next to the settin
 |---|---|
 | Mark the start / end | Press `[` / `]`, or click ✂️ → **Mark start** / **Mark end** |
 | Download the marked part | ✂️ → **Download clip** |
+| Download only the sound | ✂️ → **Download clip, audio only** or **Download whole video, audio only**, or right-click a video link (MP3 at 192 kbps unless you change it in Settings) |
 | Download the whole video | ✂️ → **Download whole video**, or right-click a video link |
 | Check, nudge or preview marks | Click the **ClipCut** icon in the toolbar |
 | Watch progress, cancel, see the queue | Click the **ClipCut** icon in the toolbar |
