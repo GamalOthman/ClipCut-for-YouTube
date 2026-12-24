@@ -6,7 +6,7 @@
   if (window.__ytclipLoaded) return;
   window.__ytclipLoaded = true;
 
-  const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, mode: null, previewEnd: null };
+  const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, previewEnd: null };
   const NOT_LIVE = "A clip can't be cut while the stream is still live. You can download it after the stream ends.";
 
   // ---- helpers -------------------------------------------------------------
@@ -185,7 +185,9 @@
       <button data-a="end">Mark end <span class="t">${fmt(st.end)}</span></button>
       ${st.live === "now" ? `<div class="note">Live stream: a clip can be cut after the stream ends.</div>` : ""}
       <button data-a="clip" class="go">Download clip</button>
+      <button data-a="clip" data-mode="audio">Download clip, audio only</button>
       <button data-a="whole">Download whole video</button>
+      <button data-a="whole" data-mode="audio">Download whole video, audio only</button>
       ${st.start != null || st.end != null ? `<button data-a="clear">Clear marks</button>` : ""}
       <div class="hint">Keys: [ start · ] end · more in the toolbar icon</div>`;
     menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
@@ -193,7 +195,7 @@
       if (a === "start" || a === "end") { await mark(a); renderMenu(); return; }
       if (a === "clear") { clearMarks(); renderMenu(); return; }
       closeMenu();
-      const r = await download(a === "whole");
+      const r = await download(a === "whole", b.dataset.mode);
       toast(r.ok ? (r.position >= 1 ? `Added to the queue (#${r.position})` : "Download started – progress is on the extension icon") : r.error);
     }));
   }
@@ -314,14 +316,15 @@
     if (!whole && st.start == null && st.end == null) return { ok: false, error: "Mark a start and/or end first, or download the whole video." };
     const v = getVideo();
     const duration = v && isFinite(v.duration) && v.duration > 0 ? v.duration : null;
-    if (!mode) {
-      if (!st.mode) { const h = await send({ type: "hello" }); st.mode = (h.info && h.info.settings && h.info.settings.mode) || "video"; }
-      mode = st.mode;
+    if (!mode) {   // not chosen in the menu: use the default from Settings
+      const h = await send({ type: "hello" });
+      mode = (h.info && h.info.settings && h.info.settings.mode) || "video";
     }
     return send({
       type: "download", vid: st.vid, title: title(), mode, duration,
       start: whole ? null : st.start, end: whole ? null : st.end,
-      label: whole ? "whole video" : `${fmt(st.start || 0)} – ${st.end != null ? fmt(st.end) : "end"}`,
+      label: (whole ? "whole video" : `${fmt(st.start || 0)} – ${st.end != null ? fmt(st.end) : "end"}`) +
+             (mode === "audio" ? ", audio only" : ""),
       live: whole ? null : st.live, diag: whole ? null : st.diag,
     });
   }
