@@ -1,6 +1,6 @@
 // Background service worker: talks to the helper on the PC (native messaging), runs a queue
 // of downloads one at a time, shows progress on the toolbar icon, notifies when done,
-// and adds "Download whole video" to the right-click menu on YouTube links.
+// and adds "Download whole video" (or only its audio) to the right-click menu on YouTube links.
 
 const HOST = "com.ytclip.helper";
 let port = null;            // connection to the helper (keeps this worker alive while open)
@@ -222,24 +222,30 @@ function videoIdFrom(url) {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: "ytclip-link", title: "Download whole video with ClipCut", contexts: ["link"],
-      targetUrlPatterns: ["*://*.youtube.com/watch*", "*://*.youtube.com/shorts/*", "*://youtu.be/*"],
-    });
-    chrome.contextMenus.create({
-      id: "ytclip-page", title: "Download whole video with ClipCut", contexts: ["page", "video"],
-      documentUrlPatterns: ["*://*.youtube.com/watch*", "*://*.youtube.com/shorts/*"],
-    });
+    // the browser groups these two under one "ClipCut for YouTube" entry
+    for (const [suffix, title] of [["", "Download whole video"], ["-audio", "Download whole video, audio only"]]) {
+      chrome.contextMenus.create({
+        id: "ytclip-link" + suffix, title, contexts: ["link"],
+        targetUrlPatterns: ["*://*.youtube.com/watch*", "*://*.youtube.com/shorts/*", "*://youtu.be/*"],
+      });
+      chrome.contextMenus.create({
+        id: "ytclip-page" + suffix, title, contexts: ["page", "video"],
+        documentUrlPatterns: ["*://*.youtube.com/watch*", "*://*.youtube.com/shorts/*"],
+      });
+    }
   });
 });
 
 chrome.contextMenus.onClicked.addListener(async (data) => {
   const vid = videoIdFrom(data.linkUrl || data.pageUrl || "");
   if (!vid) return;
-  const st = await ping();
-  const mode = st && st.settings ? st.settings.mode : "video";
+  let mode = "audio";
+  if (!String(data.menuItemId).endsWith("-audio")) {   // not the audio item: use the default from Settings
+    const st = await ping();
+    mode = st && st.settings ? st.settings.mode : "video";
+  }
   const title = data.linkUrl ? (data.selectionText || "YouTube video " + vid) : "YouTube video " + vid;
-  enqueue({ vid, mode, title, label: "whole video" });
+  enqueue({ vid, mode, title, label: mode === "audio" ? "whole video, audio only" : "whole video" });
 });
 
 // ---- messages from the popup, the page and the Settings page ----------------------------
