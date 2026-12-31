@@ -303,9 +303,9 @@ def download_live(ytdlp, ffmpeg, s, url, start, end, msg, work, path_file, cooki
         formats = L.pieces_formats(about)
         if not formats:
             return None
-        # When the marks were broadcast. The extension measures it; otherwise count from the stream's start.
-        begin = about.get("release_timestamp")
-        moments = [msg.get("start_at") or (begin and begin + start), msg.get("end_at") or (begin and begin + end)]
+        # When the marks were broadcast, measured by the extension. Counting from the stream's start time
+        # would be wrong for a stream that broke off, sometimes by years.
+        moments = [msg.get("start_at"), msg.get("end_at")]
         if not all(moments) or moments[1] <= moments[0]:
             raise L.LiveError("The marks don't fit this stream. Reload the YouTube page and mark the clip again.")
         stream = L.Stream(formats, lambda: L.pieces_formats(look_up()[1]), lambda: job.cancelled, log)

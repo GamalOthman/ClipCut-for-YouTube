@@ -10,6 +10,7 @@
   const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, previewEnd: null,
     open: false,                          // the draggable marks are showing
     chosen: { start: false, end: false }, // set by the user, not just placed there to begin with
+    bar: null,                            // live now: what the progress bar covers, see readBar
     zero: {},                             // live now: the clock time (s since 1970) of position 0, measured at each mark
     mode: null, max_res: null };   // picked in the drop-down for this video; null = as in Settings
   const CLIP = 30;      // seconds between the marks to begin with
@@ -73,28 +74,26 @@
     });
   }
 
-  // Position as yt-dlp counts it. On a stream that is live now, the video element's time can
-  // count from when *this player* started, not from the stream start.
+  // Position in the stream. While it is live, the video element counts from a moment of its own;
+  // YouTube's player knows the real position, which is also the one in the recording afterwards.
   function streamPosition(i) {
-    const liveNow = i.isLiveNow || i.isLive;
-    if (!liveNow) return { pos: i.current, method: i.isLiveContent ? "replay" : "video" };
-    const startTs = i.startTimestamp ? Date.parse(i.startTimestamp) / 1000 : null;
-    const ing = i.ps && i.ps.ingestionTime;
-    if (startTs && ing && ing > startTs && ing <= i.now + 60) return { pos: ing - startTs, method: "ingestion" };
-    if (startTs && i.seekEnd != null && i.current != null) {
-      const behind = Math.max(0, i.seekEnd - i.current);
-      const clockPos = i.now - startTs - behind;
-      if (Math.abs(i.current - clockPos) < 120) return { pos: i.current, method: "media" };
-      return { pos: Math.max(0, clockPos), method: "clock" };
-    }
+    if (!(i.isLiveNow || i.isLive)) return { pos: i.current, method: i.isLiveContent ? "replay" : "video" };
+    if (i.ps && i.ps.current != null) return { pos: i.ps.current, method: "player" };
     return { pos: i.current, method: "media-only" };
   }
   // Live now: when the moment on the screen was broadcast, in seconds since 1970. The helper finds
-  // the clip by this, because a stream that broke off for a while has holes in its positions.
+  // the clip by this, because a stream that broke off for a while has holes.
   function broadcastTime(i) {
-    const ing = i.ps && i.ps.ingestionTime;
-    if (ing && ing > 1e9 && ing <= i.now + 60) return ing;
-    return i.seekEnd != null && i.current != null ? i.now - Math.max(0, i.seekEnd - i.current) : null;
+    const t = i.ps && i.ps.ingestionTime;
+    return t && t > 1e9 && t <= i.now + 60 ? t : null;
+  }
+  // Live now: the part that can be rewound to, in the video element's time. Its own "seekable" is
+  // of no use: it goes on for an hour past what has been broadcast.
+  function readBar(i) {
+    const s = i && i.ps;
+    if (!s || i.current == null || s.current == null || s.seekableStart == null || s.seekableEnd == null) return;
+    const shift = s.current - i.current;
+    st.bar = { lo: s.seekableStart - shift, hi: s.seekableEnd - shift };
   }
   async function measure(which, vid) {   // after the video moved to a mark
     const i = await askPage();
@@ -110,8 +109,8 @@
   function range() {
     const v = getVideo();
     let lo = 0, hi = null;
-    if (v && st.live === "now" && v.seekable && v.seekable.length) {
-      lo = v.seekable.start(0); hi = v.seekable.end(v.seekable.length - 1);   // the rewindable part
+    if (st.live === "now") {
+      if (st.bar) ({ lo, hi } = st.bar);   // the rewindable part
     } else if (v && isFinite(v.duration) && v.duration > 0) {
       hi = v.duration;
     }
@@ -468,6 +467,7 @@
       const live = i.isLiveNow || i.isLive ? "now" : (i.isLiveContent ? "replay" : null);
       if (live !== st.live) { st.live = live; st.start = st.end = null; st.chosen = { start: false, end: false }; st.zero = {}; }
       if (live === "now" && i.current != null) {
+        readBar(i);
         st.offset = r.pos - i.current;
         const t = broadcastTime(i);
         if (t) st.zero[which] = t - r.pos;
@@ -644,12 +644,16 @@
       st.start = st.end = null;
       st.live = null;
       st.offset = 0;
+      st.bar = null;
       st.zero = {};
       st.diag = {};
       st.previewEnd = null;
       st.mode = st.max_res = null;
       st.open = false;
       st.chosen = { start: false, end: false };
+    }
+    if (id && st.live === "now" && (st.start != null || st.end != null)) {   // the bar moves on with the stream
+      askPage().then((i) => { if (i && st.vid === id && st.live === "now") readBar(i); });
     }
     if (id) { ensureButton(); drawBand(); }
     else { const b = document.getElementById("ytclip-band"); if (b) b.remove(); }

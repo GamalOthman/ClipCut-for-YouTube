@@ -45,7 +45,7 @@ def look(url):
         try:
             head = s.newest()
             print("newest piece:", head)
-            for n in (head - 2, head - int(600 / s.length), head - int(3600 / s.length), head - int(5 * 3600 / s.length)):
+            for n in [x for x in (head - 2, *(head - int(ago / s.length) for ago in (600, 3600, 5 * 3600))) if x >= 0]:
                 for f in formats if n == head - 2 else [s.guide]:
                     t = time.monotonic()
                     try:
