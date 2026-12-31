@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 IS_WINDOWS = os.name == "nt"
@@ -91,6 +92,13 @@ def ytdlp_update_cmd():
         return [str(x) for x in c]
     b = bundled_ytdlp()
     return [str(b), "-U"] if b else None
+
+
+def deno_update_cmd():
+    """How to update Deno if Setup downloaded it; None for a Deno the user installed themselves."""
+    p = BIN_DIR / ("deno.exe" if IS_WINDOWS else "deno")
+    used = tool("deno")
+    return [str(p), "upgrade"] if p.exists() and used and Path(used) == p else None
 
 
 def bundled_ytdlp():
@@ -185,8 +193,63 @@ def probe_duration(path):
         return None
 
 
+# ---- files ----------------------------------------------------------------------------
+WORK_RE = re.compile(r"\.clip-[0-9a-f]{8}")
+
+
+def make_work_dir(dest):
+    """A new folder inside dest for one download, so an unfinished file never touches a saved one.
+    Not tempfile.mkdtemp: on Windows its private permissions would stay on the finished clip."""
+    while True:
+        p = Path(dest) / f".clip-{os.urandom(4).hex()}"
+        try:
+            p.mkdir()
+            return p
+        except FileExistsError:
+            continue
+
+
+def remove_work_dir(p):
+    for _ in range(10):      # Windows can hold files for a moment after a program is stopped
+        shutil.rmtree(p, ignore_errors=True)
+        if not p.exists():
+            return
+        time.sleep(0.2)
+
+
+def remove_old_work_dirs(dest):
+    """Folders left behind when the PC or the helper stopped suddenly over two days ago.
+    One with path.txt holds a finished clip that couldn't be moved out, so it stays."""
+    try:
+        for p in Path(dest).iterdir():
+            if WORK_RE.fullmatch(p.name) and not (p / "path.txt").exists() and time.time() - p.stat().st_mtime > 2 * 24 * 3600:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def move_to_free_name(src, dest):
+    """Move src into dest without replacing anything: name.mp4, name (2).mp4, name (3).mp4..."""
+    n, give_up = 1, time.monotonic() + 10
+    while True:
+        target = Path(dest) / (src.name if n == 1 else f"{src.stem} ({n}){src.suffix}")
+        if not target.exists():
+            try:
+                os.rename(src, target)
+                return target
+            except FileExistsError:   # another browser's download just took this name
+                pass
+            except PermissionError:   # Windows: an antivirus may still be reading the new file
+                if time.monotonic() > give_up:
+                    raise
+                time.sleep(0.5)
+                continue
+        n += 1
+
+
 # ---- commands -------------------------------------------------------------------------
-def build_command(ytdlp, s, url, start, end, path_file, cookies_file=None, live_now=False):
+def build_command(ytdlp, s, url, start, end, folder, path_file, cookies_file=None, live_now=False):
+    """yt-dlp command that saves into folder and writes the file's path to path_file."""
     cmd = [ytdlp, "--ignore-config", "--no-plugin-dirs", "--newline", "--no-playlist",
            "--no-mtime", "--force-overwrites", "--concurrent-fragments", FRAGMENTS]
     if cookies_file:
@@ -217,7 +280,7 @@ def build_command(ytdlp, s, url, start, end, path_file, cookies_file=None, live_
         cmd += ["-S", sort, "--merge-output-format", s["container"],
                 "--remux-video", s["container"]]
 
-    cmd += ["-P", s["dest"], "-o", f"%(title).150B{name_tag}.%(ext)s",
+    cmd += ["-P", str(folder), "-o", f"%(title).135B{name_tag}.%(ext)s",
             "--print-to-file", "after_move:filepath", path_file, url]
     return cmd
 
