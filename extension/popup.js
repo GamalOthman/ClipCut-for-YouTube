@@ -61,6 +61,39 @@ async function cmd(c, extra = {}) {
 // ---- downloads ---------------------------------------------------------------------------
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
+function when(ms) {
+  const d = new Date(ms), time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time
+    : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + time;
+}
+
+let shown = "";
+function renderHistory(list) {
+  const now = JSON.stringify(list);
+  if (now === shown) return;   // progress arrives often; redrawing would move the list while you scroll or click
+  shown = now;
+  $("past").classList.toggle("hide", !list.length);
+  const box = $("history"), top = box.scrollTop;
+  box.innerHTML = "";
+  for (const h of list) {
+    const ok = h.state === "ok", row = el("div", "h"), what = el("div", "what");
+    what.appendChild(el("div", "name", ok ? fileName(h.file) || h.title : h.title)).title = ok ? h.file || h.title : h.title;
+    what.appendChild(el("div", "sub", `${h.label} · ${when(h.time)}`));
+    if (h.state === "error") what.appendChild(el("div", "why err", h.text || "Download failed.")).title = h.text || "";
+    else what.appendChild(el("div", "why " + (ok ? "ok" : "muted"), ok ? "Saved" : "Cancelled"));
+    const b = el("button", "small", ok ? "Show" : "Retry");
+    b.title = ok ? "Show in folder" : "Download this again";
+    b.onclick = async () => {
+      if (ok) { bg({ type: "open", path: h.file || "" }); return; }
+      b.disabled = true;
+      await bg({ type: "retry", id: h.id });
+    };
+    row.append(what, b);
+    box.appendChild(row);
+  }
+  box.scrollTop = top;
+}
+
 function renderJobs() {
   const box = $("jobs");
   box.innerHTML = "";
@@ -90,23 +123,9 @@ function renderJobs() {
       r.appendChild(x); box.appendChild(r);
     });
   }
-  if (j.last) {
-    const l = j.last, d = el("div", "job");
-    if (l.state === "ok") {
-      d.appendChild(el("div", "name ok", "Saved: " + fileName(l.file))).title = l.file || "";
-      const r = el("div", "row");
-      const open = el("a", "link", "Show in folder"); open.onclick = () => bg({ type: "open", path: l.file || "" });
-      r.appendChild(open);
-      d.appendChild(r);
-    } else if (l.state === "error") {
-      d.appendChild(el("div", "name", l.title)).title = l.title;
-      d.appendChild(el("div", "err", l.text || "Download failed."));
-    } else {
-      d.appendChild(el("div", "sub", "Cancelled: " + l.title));
-    }
-    box.appendChild(d);
-  }
-  if (!j.current && !(j.queue && j.queue.length) && !j.last) box.appendChild(el("div", "empty", "Nothing downloading."));
+  if (!j.current && !(j.queue && j.queue.length)) box.appendChild(el("div", "empty", "Nothing downloading."));
+
+  renderHistory(j.history || []);
 
   $("newver").hidden = !(info && info.newer);
   if (!$("newver").hidden) $("newver").firstChild.textContent = `ClipCut ${info.newer} is out. Get it`;
@@ -142,6 +161,7 @@ $("e+").onclick = () => cmd("nudge", { which: "end", delta: 1 });
 $("preview").onclick = () => cmd("preview");
 $("clear").onclick = () => cmd("clear");
 $("mode").onchange = renderJobs;
+$("forget").onclick = () => bg({ type: "clear_history" });
 async function download(whole) {
   const r = await cmd("download", { whole, mode: $("mode").value });
   if (r && r.result && r.result.ok) setMsg(r.result.position >= 1 ? `Added to the queue (#${r.result.position}).` : "Download started.", "ok");
