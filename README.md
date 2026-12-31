@@ -95,9 +95,9 @@ That's expected. Windows shows this for new programs that don't have a paid publ
 
 A new clip begins as 30 seconds from where you are in the video; **Download** appears once you set the end. Click ✂️ again to put the marks away. If you mark only the end, the clip starts at 0:00. Files go to `Downloads\YouTube Clips` unless you pick another folder.
 
-**History:** the list stays in your browser on this PC. **Clear list** empties it without touching your files, and downloads from private windows are never stored.
+**History:** the list stays in your browser on this PC. **Clear list** empties it without touching your files, and downloads from private windows are never stored or written to the log.
 
-**Live streams:** you can mark while a stream is live (times count from the stream start), but the clip can only be cut after the stream ends. Finished streams work like any other video.
+**Live streams:** you can save a part that has already aired while the stream is still running, as far back as YouTube lets you rewind. Times count from the stream start. ClipCut downloads only that part, so it doesn't matter how long the stream has been running. If YouTube no longer has that part, press **Retry** in the History after the stream ends. The whole stream can be saved once it's over; finished streams work like any other video.
 
 ## How it works
 
@@ -162,6 +162,8 @@ Not yet. ClipCut is Windows-only for now, and works with Edge, Chrome and Brave 
 | "The helper doesn't accept this extension" | Run `ClipCut-Setup.exe` again. |
 | "Missing: yt-dlp / ffmpeg / deno" | Run `ClipCut-Setup.exe` again. |
 | "Reload this YouTube page" (in the drop-down) | Press F5 on the YouTube tab. |
+| "This stream is still live" | The whole stream can only be saved after it ends. Mark a part of it to save that now. |
+| "YouTube no longer keeps that part of the running stream" | Wait until the stream ends, then press **Retry** in the History. |
 | "YouTube's puzzle couldn't be solved" | **Settings → Update tools**. |
 | Setup fails while downloading | Your network may block it; try another network and run `ClipCut-Setup.exe` again. |
 

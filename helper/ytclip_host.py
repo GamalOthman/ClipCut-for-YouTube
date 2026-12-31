@@ -24,10 +24,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))      # the embeddable Python doesn't add the script folder by itself
 import ytclip_engine as E          # noqa: E402
+import ytclip_live as L            # noqa: E402
 
 VERSION = "2.0.0"
 IS_WINDOWS = os.name == "nt"
 UPDATE_EVERY = 7 * 24 * 3600       # check for a new yt-dlp once a week
+RETRY_UPDATE = 6 * 3600            # sooner if that failed, for example because the PC was offline
 
 STDIN = sys.stdin.buffer
 STDOUT = sys.stdout.buffer
@@ -42,6 +44,8 @@ out_lock = threading.Lock()
 
 
 def log(text):
+    if getattr(threading.current_thread(), "private", False):
+        return                     # a download from a private window: its link and title stay out of the log
     try:
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
@@ -116,7 +120,7 @@ def update_ytdlp():
         if deno_cmd:                   # a failure here is only logged: the current Deno keeps working
             deno_out = run_quiet(deno_cmd, 300)[1]
             log("deno upgrade: " + deno_out.replace("\n", " | "))
-        E.save_state(last_update=time.time())
+        E.save_state(last_update=time.time() - (0 if rc == 0 else UPDATE_EVERY - RETRY_UPDATE))
         read_version()
     last = out.splitlines()[-1] if out else ""
     return rc == 0, last or ("Updated." if rc == 0 else "Update failed.")
@@ -254,6 +258,88 @@ def remove_old_cookies():
             pass
 
 
+def ask_ytdlp(cmd):
+    """Run yt-dlp for its answer; returns (what it printed, best hint, last error line)."""
+    if job.cancelled:
+        raise L.Stopped
+    log("> " + subprocess.list2cmdline(cmd))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                text=True, encoding="utf-8", errors="replace", env=env, creationflags=E.NO_WINDOW)
+    if job.cancelled:
+        job.cancel()
+    out, err = job.proc.communicate()
+    if job.cancelled:
+        raise L.Stopped
+    hint = last_err = None
+    for line in filter(None, map(str.strip, err.splitlines())):
+        log(line)
+        hint = E.hint_for(line) or hint
+        if line.startswith("ERROR"):
+            last_err = line
+    return out, hint, last_err
+
+
+def download_live(ytdlp, ffmpeg, s, url, start, end, msg, work, path_file, cookies):
+    """A clip from a stream that is still running. Returns what run() returns, or None if the
+    stream has ended and works like any other video now."""
+    stage = "Finding that part of the stream"
+    send({"type": "progress", "pct": None, "stage": stage})
+
+    def look_up():
+        first_problem = None
+        # signed in, YouTube sometimes gives no usable formats for a running stream
+        for file in ([cookies, None] if cookies else [None]):
+            out, hint, last_err = ask_ytdlp(L.info_command(ytdlp, E.format_args(s), url, file))
+            found = L.parse_info(out)
+            if found and (L.pieces_formats(found[1]) or found[1].get("live_status") != "is_live"):
+                return found
+            if not first_problem:
+                first_problem = hint or (last_err or "").replace("ERROR: ", "") or L.NO_FORMATS
+        raise L.LiveError(first_problem)
+
+    try:
+        name, about = look_up()
+        formats = L.pieces_formats(about)
+        if not formats:
+            return None
+        # When the marks were broadcast, measured by the extension. Counting from the stream's start time
+        # would be wrong for a stream that broke off, sometimes by years.
+        moments = [msg.get("start_at"), msg.get("end_at")]
+        if not all(moments) or moments[1] <= moments[0]:
+            raise L.LiveError("The marks don't fit this stream. Reload the YouTube page and mark the clip again.")
+        stream = L.Stream(formats, lambda: L.pieces_formats(look_up()[1]), lambda: job.cancelled, log)
+        first, last, skip = L.choose_pieces(stream, *map(float, moments))
+        log(f"live: formats {'+'.join(str(f.get('format_id')) for f in formats)}, pieces {first}-{last} of {stream.head}, "
+            f"{stream.length:g} s each, starting {skip:.2f} s into the first")
+
+        began, sent = time.monotonic(), [0.0]
+
+        def progress(done, total, size):
+            now = time.monotonic()
+            if now - sent[0] > 0.4 or done == total:
+                sent[0] = now
+                speed = size / max(now - began, 0.1) / 1024 ** 2
+                send({"type": "progress", "pct": done / total * 100, "stage": "Downloading", "detail": f"at {speed:.2f}MiB/s"})
+        parts = [work / f"part{i}.{f.get('ext') or 'mp4'}" for i, f in enumerate(formats)]
+        stream.save(first, last, parts, progress)
+
+        length = moments[1] - moments[0]
+        ext = s["audio_format"] if s["mode"] == "audio" else s["container"]
+        target = work / f"{name}{E.clip_tag(start, end)}.{ext}"
+        result = run(L.cut_command(ffmpeg, s, formats, parts, [E.probe(p, "start_time") for p in parts], skip, length, target),
+                     "Cutting", length)
+        if result[0] == 0:
+            path_file.write_text(str(target), encoding="utf-8")
+        for p in parts:
+            p.unlink(missing_ok=True)
+        return result
+    except L.Stopped:
+        return 1, None, None
+    except L.LiveError as e:
+        return 1, str(e), None
+
+
 def download(msg):
     result, final, message = "error", None, None
     cookies = cookies_open = work = None
@@ -301,15 +387,19 @@ def download(msg):
             cookies_open.flush()
 
         path_file = work / "path.txt"
-        cmd = E.build_command(ytdlp, s, url, start, end, work, str(path_file), cookies, live_now)
-        rc, hint, last_err = run(cmd, "Downloading", part_len)
+        live_clip = live_now and download_live(ytdlp, ffmpeg, s, url, start or 0.0, end, msg, work, path_file, cookies)
+        if live_clip:
+            rc, hint, last_err = live_clip
+        else:
+            rc, hint, last_err = run(E.build_command(ytdlp, s, url, start, end, work, str(path_file), cookies),
+                                     "Downloading", part_len)
         if job.cancelled:
             result = "cancelled"
         elif rc == 0:
-            lines = [l.strip() for l in path_file.read_text(encoding="utf-8", errors="replace").splitlines()]
-            lines = [l for l in lines if l]
+            saved = path_file.read_text(encoding="utf-8", errors="replace") if path_file.exists() else ""
+            lines = [l.strip() for l in saved.splitlines() if l.strip()]
             if not lines:
-                raise RuntimeError("The download finished, but no file was saved.")
+                raise RuntimeError(hint or "The download finished, but no file was saved.")
             final = Path(lines[-1])
             result = "ok"
         else:
@@ -319,9 +409,13 @@ def download(msg):
             tmp = final.with_name(final.stem + ".smaller" + final.suffix)
             crf = E.COMPRESS_LEVELS[s["compress_level"]]
             rc, _, last_err = run(E.compress_command(ffmpeg, final, tmp, crf),
-                                  "Making the file smaller", E.probe_duration(final))
+                                  "Making the file smaller", E.probe(final, "duration"))
             if rc == 0 and not job.cancelled:
-                os.replace(tmp, final)
+                if tmp.stat().st_size < final.stat().st_size:
+                    os.replace(tmp, final)
+                else:                  # it was already well compressed
+                    log("Making it smaller didn't help, so the original is kept.")
+                    tmp.unlink()
             else:
                 try:
                     tmp.unlink()
@@ -427,6 +521,9 @@ def handle(msg):
         else:
             job.cancelled = False
             job.thread = threading.Thread(target=download, args=(msg,), daemon=True)
+            job.thread.private = bool(msg.get("private"))
+            if job.thread.private:
+                log("download from a private window (not logged)")
             job.thread.start()
     elif kind == "cancel":
         job.cancel()
