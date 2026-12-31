@@ -387,6 +387,7 @@
     for (const which of ["start", "end"]) {
       const { grip, input } = ui[which], text = fmt(st[which]);
       if (document.activeElement !== input) input.value = text;
+      input.style.width = Math.max(62, text.length * 8) + "px";   // room for hours
       grip.setAttribute("aria-valuetext", text);
       grip.setAttribute("aria-valuemin", 0);
       grip.setAttribute("aria-valuemax", Math.round(r.hi));
