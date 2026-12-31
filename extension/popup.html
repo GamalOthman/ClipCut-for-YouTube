@@ -32,7 +32,7 @@
   button.small { padding:3px 6px; font-size:12px; }
   button.mark { margin-left:auto; }
   button.go { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; flex:1; }
-  select { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:4px 6px; margin-left:auto; }
+  select { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:4px 6px; }
   .msg { font-size:12px; margin-top:6px; min-height:0; }
   .err { color:var(--err); } .ok { color:var(--ok); } .warn { color:var(--warn); } .muted { color:var(--muted); }
   .bar { height:6px; background:var(--card); border-radius:3px; overflow:hidden; margin:6px 0 4px; }
@@ -78,7 +78,11 @@
   <div class="row">
     <button id="preview" title="Play from start to end">Preview</button>
     <button id="clear">Clear</button>
-    <select id="mode"><option value="video">Video</option><option value="audio">Audio only</option></select>
+  </div>
+  <div class="row">
+    <span class="lbl">Save</span>
+    <select id="mode" aria-label="Video or audio only"><option value="video">Video</option><option value="audio">Audio only</option></select>
+    <select id="res" class="hide" aria-label="Max resolution" title="Max resolution for this video. If it isn't available, you get the nearest one."></select>
   </div>
   <div class="row" style="margin-top:8px">
     <button class="go" id="dl">Download clip</button>

@@ -89,7 +89,8 @@ That's expected. Windows shows this for new programs that don't have a paid publ
 | Check, nudge or preview marks | Click the **ClipCut** icon in the toolbar |
 | Watch progress, cancel, see the queue | Click the **ClipCut** icon in the toolbar |
 | Try a failed download again, or find a saved file | **ClipCut** icon in the toolbar → **History** → **Retry** or **Show** |
-| Change quality, format, folder, notifications | Toolbar icon → **Settings** |
+| Choose the resolution for one video | Click the **ClipCut** icon in the toolbar and pick it next to **Video** (360p to 2160p, or Best quality) |
+| Change the usual resolution, format, folder, notifications | Toolbar icon → **Settings** |
 
 With only a start mark, the clip runs to the end. With only an end mark, it starts at 0:00. Files go to `Downloads\YouTube Clips` unless you pick another folder.
 

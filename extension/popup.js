@@ -67,6 +67,21 @@ function when(ms) {
     : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + time;
 }
 
+// What to save, for this video only. Settings holds the defaults.
+function renderChoice() {
+  $("res").classList.toggle("hide", $("mode").value === "audio" || !$("res").options.length);
+}
+function fillChoice() {
+  const s = info && info.settings, picked = vstate || {};
+  if (!s) return;
+  $("mode").value = picked.mode || s.mode || "video";
+  // a helper from before this choice existed sends no list: the choice stays hidden
+  $("res").replaceChildren(...(info.resolutions || []).map((r) => new Option(r === "Best" ? "Best quality" : r, r)));
+  $("res").value = picked.max_res || s.max_res;
+  renderChoice();
+}
+const maxRes = () => $("res").value || null;
+
 let shown = "";
 function renderHistory(list) {
   const now = JSON.stringify(list);
@@ -139,7 +154,7 @@ function renderJobs() {
     else if (info.settings) {
       const s = info.settings;
       t.className = "msg muted";
-      t.textContent = `${$("mode").value === "audio" ? s.audio_format + " " + s.audio_bitrate + " kbps" : s.max_res + " " + s.container} → ${info.dest_name || s.dest}`;
+      t.textContent = `${$("mode").value === "audio" ? s.audio_format + " " + s.audio_bitrate + " kbps" : (maxRes() || s.max_res) + " " + s.container} → ${info.dest_name || s.dest}`;
     }
   }
 }
@@ -160,10 +175,14 @@ $("e-").onclick = () => cmd("nudge", { which: "end", delta: -1 });
 $("e+").onclick = () => cmd("nudge", { which: "end", delta: 1 });
 $("preview").onclick = () => cmd("preview");
 $("clear").onclick = () => cmd("clear");
-$("mode").onchange = renderJobs;
+$("mode").onchange = $("res").onchange = () => {
+  renderChoice();
+  renderJobs();
+  page({ cmd: "choose", mode: $("mode").value, max_res: maxRes() });   // kept while this video is open
+};
 $("forget").onclick = () => bg({ type: "clear_history" });
 async function download(whole) {
-  const r = await cmd("download", { whole, mode: $("mode").value });
+  const r = await cmd("download", { whole, mode: $("mode").value, max_res: maxRes() });
   if (r && r.result && r.result.ok) setMsg(r.result.position >= 1 ? `Added to the queue (#${r.result.position}).` : "Download started.", "ok");
 }
 $("dl").onclick = () => download(false);
@@ -183,6 +202,6 @@ $("whole").onclick = () => download(true);
   const h = await bg({ type: "hello", from: "popup" });
   info = h.info || (h.ok === false ? h : null);
   jobs = h.jobs || null;
-  if (info && info.settings) $("mode").value = info.settings.mode || "video";
+  fillChoice();
   renderJobs();
 })();

@@ -6,7 +6,8 @@
   if (window.__ytclipLoaded) return;
   window.__ytclipLoaded = true;
 
-  const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, previewEnd: null };
+  const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, previewEnd: null,
+    mode: null, max_res: null };   // picked in the drop-down for this video; null = as in Settings
   const NOT_LIVE = "A clip can't be cut while the stream is still live. You can download it after the stream ends.";
 
   // ---- helpers -------------------------------------------------------------
@@ -312,7 +313,7 @@
   }
 
   // ---- download --------------------------------------------------------------
-  async function download(whole, mode) {
+  async function download(whole, mode, maxRes = st.max_res) {
     if (!st.vid) return { ok: false, error: "Open a YouTube video first." };
     if (st.live === "now") return { ok: false, error: NOT_LIVE };
     if (!whole && st.start == null && st.end == null) return { ok: false, error: "Mark a start and/or end first, or download the whole video." };
@@ -326,13 +327,15 @@
       type: "download", vid: st.vid, title: title(), mode, duration,
       start: whole ? null : st.start, end: whole ? null : st.end,
       label: (whole ? "whole video" : `${fmt(st.start || 0)} – ${st.end != null ? fmt(st.end) : "end"}`) +
-             (mode === "audio" ? ", audio only" : ""),
+             (mode === "audio" ? ", audio only" : !maxRes ? "" : maxRes === "Best" ? ", best quality" : `, max ${maxRes}`),
+      max_res: mode === "audio" ? null : maxRes,
       live: whole ? null : st.live, diag: whole ? null : st.diag,
     });
   }
 
   function state() {
-    return { ok: true, vid: st.vid, title: st.vid ? title() : null, start: st.start, end: st.end, live: st.live };
+    return { ok: true, vid: st.vid, title: st.vid ? title() : null, start: st.start, end: st.end, live: st.live,
+      mode: st.mode, max_res: st.max_res };
   }
 
   // ---- events ----------------------------------------------------------------
@@ -358,7 +361,8 @@
         case "jump": jump(msg.which); break;
         case "preview": preview(); break;
         case "clear": clearMarks(); break;
-        case "download": r = await download(!!msg.whole, msg.mode); break;
+        case "choose": st.mode = msg.mode; st.max_res = msg.max_res; break;
+        case "download": r = await download(!!msg.whole, msg.mode, msg.max_res); break;
       }
       reply({ ...state(), result: r });
     })();
@@ -375,6 +379,7 @@
       st.offset = 0;
       st.diag = {};
       st.previewEnd = null;
+      st.mode = st.max_res = null;
       closeMenu();
     }
     if (id) { ensureButton(); drawBand(); }

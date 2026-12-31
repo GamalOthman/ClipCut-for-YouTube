@@ -121,6 +121,18 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(name(107, None), "Title [00.01.47 - end].%(ext)s")
         self.assertEqual(name(None, None), "Title.%(ext)s")
 
+    def test_resolution_for_one_download(self):
+        self.start()
+        for n, (choice, sort) in enumerate((("720p", "vcodec:h264,lang,res:720,"), (None, "vcodec:h264,lang,res:1080,"),
+                                            ("2160p", "lang,res:2160,vcodec:h264,"), ("junk", "vcodec:h264,lang,res:1080,")), 1):
+            self.tell(type="download", url=URL, max_res=choice)
+            self.assertEqual(self.wait_for("done", n)["result"], "ok")
+            time.sleep(0.2)
+            commands = [x for x in (self.root / "helper.log").read_text().splitlines() if "> " in x and " -S " in x]
+            self.assertIn(f" -S {sort}", commands[-1])
+        self.tell(type="ping", id=1)
+        self.assertEqual(self.wait_for("reply")["settings"]["max_res"], "1080p")   # Settings stay as they were
+
     def test_installer_and_extension_have_the_same_version(self):
         repo = HOST.parent.parent
         version = json.loads((repo / "extension" / "manifest.json").read_text())["version"]

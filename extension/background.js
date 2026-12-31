@@ -115,7 +115,7 @@ const loaded = chrome.storage.local.get({ history: [], unfinished: [] }).then((s
 
 // Only what the list shows and Retry needs.
 function record(j) {
-  return { id: j.id, vid: j.vid, start: j.start, end: j.end, duration: j.duration, mode: j.mode, live: j.live,
+  return { id: j.id, vid: j.vid, start: j.start, end: j.end, duration: j.duration, mode: j.mode, max_res: j.max_res, live: j.live,
     title: j.title, label: j.label, state: j.state, text: j.text, file: j.file, time: j.time };
 }
 
@@ -150,7 +150,7 @@ function enqueue(msg, isPrivate) {
   const job = {
     id: nextJob++, vid: msg.vid, url: "https://www.youtube.com/watch?v=" + msg.vid,
     start: msg.start ?? null, end: msg.end ?? null, duration: msg.duration ?? null,
-    mode: msg.mode || null, live: msg.live || null, diag: msg.diag || null,
+    mode: msg.mode || null, max_res: msg.max_res || null, live: msg.live || null, diag: msg.diag || null,
     title: msg.title || "YouTube video", label: msg.label || "whole video",
     state: "queued", pct: null, stage: "", detail: "", text: null, file: null,
     time: Date.now(), private: !!isPrivate,   // from a private window: listed until the browser closes, never stored
@@ -175,7 +175,7 @@ async function startNext() {
   try {
     getPort().postMessage({
       type: "download", url: job.url, start: job.start, end: job.end, duration: job.duration,
-      mode: job.mode, live: job.live, diag: job.diag, cookies,
+      mode: job.mode, max_res: job.max_res, live: job.live, diag: job.diag, cookies,
     });
   } catch (e) {
     finish("error", null, hostError(e.message));
