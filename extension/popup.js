@@ -5,13 +5,6 @@ let vstate = null;   // marks reported by the page
 let jobs = null;
 let info = null;
 
-function fmt(sec) {
-  if (sec == null) return "--:--";
-  const t = Math.max(0, sec);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const ss = s.toFixed(1).padStart(4, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
 const fileName = (p) => (p ? p.split(/[\\/]/).pop() : "");
 
 function bg(msg) {
@@ -36,10 +29,11 @@ function renderVideo() {
   if (!on) return;
   $("vtitle").textContent = vstate.title || "";
   $("vtitle").title = vstate.title || "";
-  $("ts").textContent = fmt(vstate.start);
-  $("te").textContent = fmt(vstate.end);
-  $("ts").disabled = $("s-").disabled = $("s+").disabled = vstate.start == null;
-  $("te").disabled = $("e-").disabled = $("e+").disabled = vstate.end == null;
+  for (const [id, t] of [["ts", vstate.start], ["te", vstate.end]]) {
+    if (document.activeElement !== $(id)) $(id).value = t == null ? "" : fmt(t);
+  }
+  $("js").disabled = $("s-").disabled = $("s+").disabled = vstate.start == null;
+  $("je").disabled = $("e-").disabled = $("e+").disabled = vstate.end == null;
   const any = vstate.start != null || vstate.end != null;
   $("preview").disabled = $("clear").disabled = !any;
   $("dl").disabled = !any;
@@ -171,8 +165,16 @@ chrome.runtime.onMessage.addListener((msg) => {
 $("settings").onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 $("ms").onclick = () => cmd("mark", { which: "start" });
 $("me").onclick = () => cmd("mark", { which: "end" });
-$("ts").onclick = () => cmd("jump", { which: "start" });
-$("te").onclick = () => cmd("jump", { which: "end" });
+$("js").onclick = () => cmd("jump", { which: "start" });
+$("je").onclick = () => cmd("jump", { which: "end" });
+for (const [id, which] of [["ts", "start"], ["te", "end"]]) {
+  const shownTime = () => (vstate && vstate[which] != null ? fmt(vstate[which]) : "");
+  timeField($(id), async () => {
+    if ($(id).value === shownTime()) return;
+    await cmd("set", { which, pos: parseTime($(id).value) });
+    if (parseTime($(id).value) !== parseTime(shownTime())) $(id).value = shownTime();   // refused
+  });
+}
 $("s-").onclick = () => cmd("nudge", { which: "start", delta: -1 });
 $("s+").onclick = () => cmd("nudge", { which: "start", delta: 1 });
 $("e-").onclick = () => cmd("nudge", { which: "end", delta: -1 });
@@ -196,7 +198,7 @@ $("whole").onclick = () => download(true);
 (async () => {
   const from = Number(new URLSearchParams(location.search).get("tab"));   // set when it opened as a small window
   const [tab] = from ? [await chrome.tabs.get(from).catch(() => null)] : await chrome.tabs.query({ active: true, currentWindow: true });
-  if (from) window.onfocus = () => cmd("state");   // the marks may have moved meanwhile
+  if (from) setInterval(() => cmd("state"), 700);   // the marks can be dragged while this window is open
   const onYouTube = tab && /^https?:\/\/(www|m)\.youtube\.com\//.test(tab.url || "");
   if (onYouTube) {
     tabId = tab.id;

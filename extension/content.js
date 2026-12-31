@@ -51,13 +51,6 @@
     return (p && p.querySelector("video")) || document.querySelector("video");
   }
 
-  function fmt(sec) {
-    if (sec == null) return "--:--";
-    const t = Math.max(0, sec);
-    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-    const ss = s.toFixed(1).padStart(4, "0");
-    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-  }
   const title = () => document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube\s*$/, "") || "YouTube video";
 
   // Ask page.js (inside the YouTube page) for the player's live-stream details.
@@ -247,7 +240,7 @@
     const box = (which, name) => `
       <div class="ytclip-box ${which}"><div class="ytclip-time">
         <button type="button" data-by="-1" title="1 second earlier" aria-label="${name} 1 second earlier">−</button>
-        <label>${name}<input type="text" spellcheck="false" autocomplete="off" title="Type a time, such as 1:23.5"></label>
+        <label>${name}<input type="text" spellcheck="false" autocomplete="off" title="Click the minutes or seconds to change them, or type a time such as 1:23.5"></label>
         <button type="button" data-by="1" title="1 second later" aria-label="${name} 1 second later">+</button>
       </div>${which === "end" ? `<button type="button" class="ytclip-go">Download</button>` : ""}</div>`;
     root.innerHTML = `<div class="ytclip-track"><i></i></div>
@@ -268,12 +261,7 @@
         if (by) { e.preventDefault(); nudge(which, by); jump(which); }
       });
       b.querySelectorAll("[data-by]").forEach((x) => x.addEventListener("click", () => { nudge(which, +x.dataset.by); jump(which); }));
-      input.addEventListener("focus", () => input.select());
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") input.blur();
-        else if (e.key === "Escape") { input.value = fmt(st[which]); input.blur(); }
-      });
-      input.addEventListener("blur", () => typed(which, input.value));
+      timeField(input, () => typed(which, input));
     }
     ui.go.addEventListener("click", openDropdown);
     // YouTube must not see these: it would pause the video, seek, or take the keys as shortcuts
@@ -289,23 +277,21 @@
     }
   }
 
-  // "83", "1:23.5" or "1:02:03" -> seconds, else null. Also reads Arabic digits.
-  function parseTime(text) {
-    const s = text.trim().replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[,\u066B]/g, ".");
-    if (!/^(\d+:){0,2}\d+(\.\d*)?$/.test(s)) return null;
-    return s.split(":").reduce((sum, x) => sum * 60 + parseFloat(x), 0);
-  }
-
-  function typed(which, text) {
-    if (!st.open || st[which] == null || text === fmt(st[which])) return;
-    const pos = parseTime(text);
-    let problem = null;
-    if (pos == null) problem = "Type a time like 1:23";
-    else if (pos > lastPos()) problem = "The video is only " + fmt(lastPos()) + " long";
-    else if (which === "end" && pos <= st.start) problem = "End must be after the start";
-    if (problem) { toast(problem); changed(); return; }
+  // Sets a mark to a typed time. Returns what's wrong with it, or null.
+  function setTime(which, pos) {
+    if (pos == null) return "Type a time like 1:23";
+    if (pos > lastPos()) return "The video is only " + fmt(lastPos()) + " long";
+    if (which === "end" && pos <= (st.start || 0)) return "End must be after the start";
     if (which === "start") setStart(pos); else setEnd(pos);
     jump(which);
+    return null;
+  }
+
+  function typed(which, input) {
+    if (!st.open || st[which] == null || input.value === fmt(st[which])) return;
+    const problem = setTime(which, parseTime(input.value));
+    if (problem) toast(problem);
+    input.value = fmt(st[which]);
   }
 
   function startDrag(e, which) {
@@ -596,6 +582,16 @@
         }
         case "mark": r = await mark(msg.which); break;
         case "nudge": nudge(msg.which, msg.delta); break;
+        case "set": {   // a time typed in the drop-down
+          if (st.start == null && st.end == null) {   // the first mark also finds out whether this is a live stream
+            r = await mark("start", true);
+            if (!r.ok) break;
+            if (msg.which === "end") st.start = 0;
+          }
+          const problem = setTime(msg.which, msg.pos);
+          if (problem) r = { ok: false, error: problem };
+          break;
+        }
         case "jump": jump(msg.which); break;
         case "preview": preview(); break;
         case "clear": clearMarks(); break;

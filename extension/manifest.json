@@ -36,6 +36,7 @@
         "*://m.youtube.com/*"
       ],
       "js": [
+        "time.js",
         "content.js"
       ],
       "run_at": "document_idle"

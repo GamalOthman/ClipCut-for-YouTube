@@ -82,7 +82,7 @@ That's expected. Windows shows this for new programs that don't have a paid publ
 
 | To… | Do this |
 |---|---|
-| Mark the start / end | Click ✂️ and drag the two marks, type a time in the box above each, or press `[` / `]` |
+| Mark the start / end | Click ✂️ and drag the two marks, change the minutes or seconds in the box above each (or in the drop-down), or press `[` / `]` |
 | Download the marked part | Click **Download** next to the end mark. The drop-down opens: choose what you want, then **Download clip** |
 | Download only the sound | Choose **Audio only** in the drop-down, or right-click a video link (MP3 at 192 kbps unless you change it in Settings) |
 | Download the whole video | Click the **ClipCut** icon in the toolbar → **Whole video**, or right-click a video link |
