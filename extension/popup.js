@@ -5,13 +5,6 @@ let vstate = null;   // marks reported by the page
 let jobs = null;
 let info = null;
 
-function fmt(sec) {
-  if (sec == null) return "--:--";
-  const t = Math.max(0, sec);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const ss = s.toFixed(1).padStart(4, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
 const fileName = (p) => (p ? p.split(/[\\/]/).pop() : "");
 
 function bg(msg) {
@@ -36,10 +29,11 @@ function renderVideo() {
   if (!on) return;
   $("vtitle").textContent = vstate.title || "";
   $("vtitle").title = vstate.title || "";
-  $("ts").textContent = fmt(vstate.start);
-  $("te").textContent = fmt(vstate.end);
-  $("ts").disabled = $("s-").disabled = $("s+").disabled = vstate.start == null;
-  $("te").disabled = $("e-").disabled = $("e+").disabled = vstate.end == null;
+  for (const [id, t] of [["ts", vstate.start], ["te", vstate.end]]) {
+    if (document.activeElement !== $(id)) $(id).value = t == null ? "" : fmt(t);
+  }
+  $("js").disabled = $("s-").disabled = $("s+").disabled = vstate.start == null;
+  $("je").disabled = $("e-").disabled = $("e+").disabled = vstate.end == null;
   const any = vstate.start != null || vstate.end != null;
   $("preview").disabled = $("clear").disabled = !any;
   $("dl").disabled = !any;
@@ -66,6 +60,25 @@ function when(ms) {
   return d.toDateString() === new Date().toDateString() ? time
     : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + time;
 }
+
+// What to save, for this video only. Settings holds the defaults.
+function renderChoice() {
+  $("res").classList.toggle("hide", $("mode").value === "audio" || !$("res").options.length);
+}
+function fillChoice() {
+  const s = info && info.settings, picked = vstate || {};
+  if (!s) return;
+  $("mode").value = picked.mode || s.mode || "video";
+  // a helper from before this choice existed sends no list: the choice stays hidden
+  // and a page that can't tell which resolutions the video has gives the full list
+  const top = picked.heights ? Math.max(...picked.heights) : Infinity;
+  const list = (info.resolutions || []).filter((r) => r === "Best" || !picked.heights || picked.heights.includes(parseInt(r, 10)));
+  $("res").replaceChildren(...list.map((r) => new Option(r === "Best" ? "Best quality" : r, r)));
+  const want = picked.max_res || s.max_res;
+  $("res").value = list.includes(want) ? want : list.find((r) => parseInt(r, 10) <= Math.min(top, parseInt(want, 10))) || "Best";
+  renderChoice();
+}
+const maxRes = () => $("res").value || null;
 
 let shown = "";
 function renderHistory(list) {
@@ -139,7 +152,7 @@ function renderJobs() {
     else if (info.settings) {
       const s = info.settings;
       t.className = "msg muted";
-      t.textContent = `${$("mode").value === "audio" ? s.audio_format + " " + s.audio_bitrate + " kbps" : s.max_res + " " + s.container} → ${info.dest_name || s.dest}`;
+      t.textContent = `${$("mode").value === "audio" ? s.audio_format + " " + s.audio_bitrate + " kbps" : (maxRes() || s.max_res) + " " + s.container} → ${info.dest_name || s.dest}`;
     }
   }
 }
@@ -152,18 +165,30 @@ chrome.runtime.onMessage.addListener((msg) => {
 $("settings").onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 $("ms").onclick = () => cmd("mark", { which: "start" });
 $("me").onclick = () => cmd("mark", { which: "end" });
-$("ts").onclick = () => cmd("jump", { which: "start" });
-$("te").onclick = () => cmd("jump", { which: "end" });
+$("js").onclick = () => cmd("jump", { which: "start" });
+$("je").onclick = () => cmd("jump", { which: "end" });
+for (const [id, which] of [["ts", "start"], ["te", "end"]]) {
+  const shownTime = () => (vstate && vstate[which] != null ? fmt(vstate[which]) : "");
+  timeField($(id), async () => {
+    if ($(id).value === shownTime()) return;
+    await cmd("set", { which, pos: parseTime($(id).value) });
+    if (parseTime($(id).value) !== parseTime(shownTime())) $(id).value = shownTime();   // refused
+  });
+}
 $("s-").onclick = () => cmd("nudge", { which: "start", delta: -1 });
 $("s+").onclick = () => cmd("nudge", { which: "start", delta: 1 });
 $("e-").onclick = () => cmd("nudge", { which: "end", delta: -1 });
 $("e+").onclick = () => cmd("nudge", { which: "end", delta: 1 });
 $("preview").onclick = () => cmd("preview");
 $("clear").onclick = () => cmd("clear");
-$("mode").onchange = renderJobs;
+$("mode").onchange = $("res").onchange = () => {
+  renderChoice();
+  renderJobs();
+  page({ cmd: "choose", mode: $("mode").value, max_res: maxRes() });   // kept while this video is open
+};
 $("forget").onclick = () => bg({ type: "clear_history" });
 async function download(whole) {
-  const r = await cmd("download", { whole, mode: $("mode").value });
+  const r = await cmd("download", { whole, mode: $("mode").value, max_res: maxRes() });
   if (r && r.result && r.result.ok) setMsg(r.result.position >= 1 ? `Added to the queue (#${r.result.position}).` : "Download started.", "ok");
 }
 $("dl").onclick = () => download(false);
@@ -171,7 +196,9 @@ $("whole").onclick = () => download(true);
 
 // ---- start -------------------------------------------------------------------------------
 (async () => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const from = Number(new URLSearchParams(location.search).get("tab"));   // set when it opened as a small window
+  const [tab] = from ? [await chrome.tabs.get(from).catch(() => null)] : await chrome.tabs.query({ active: true, currentWindow: true });
+  if (from) setInterval(() => cmd("state"), 700);   // the marks can be dragged while this window is open
   const onYouTube = tab && /^https?:\/\/(www|m)\.youtube\.com\//.test(tab.url || "");
   if (onYouTube) {
     tabId = tab.id;
@@ -183,6 +210,6 @@ $("whole").onclick = () => download(true);
   const h = await bg({ type: "hello", from: "popup" });
   info = h.info || (h.ok === false ? h : null);
   jobs = h.jobs || null;
-  if (info && info.settings) $("mode").value = info.settings.mode || "video";
+  fillChoice();
   renderJobs();
 })();

@@ -279,7 +279,10 @@ def build_command(ytdlp, s, url, start, end, folder, path_file, cookies_file=Non
                 "--audio-quality", f"{s['audio_bitrate']}K"]
     else:
         res = "res" if s["max_res"] == "Best" else "res:" + s["max_res"].rstrip("p")
-        if s["prefer_h264"]:
+        if s["prefer_h264"] and s["max_res"] in ("Best", "2160p", "1440p"):
+            # YouTube's H.264 stops at 1080p, so above that the resolution has to come first
+            sort = f"lang,{res},vcodec:h264,quality,fps,hdr:12,acodec:aac"
+        elif s["prefer_h264"]:
             sort = f"vcodec:h264,lang,{res},quality,fps,hdr:12,acodec:aac"
         else:
             sort = f"lang,{res},quality,fps"
@@ -316,7 +319,7 @@ def hint_for(line):
     if "page needs to be reloaded" in low:
         return RELOAD_HINT
     if "requested format is not available" in low:
-        return "That quality isn't available for this video. Choose another max resolution in Settings."
+        return "That quality isn't available for this video. Choose another resolution."
     if "private video" in low or "members-only" in low or "join this channel" in low:
         return "This video is private or for channel members only."
     if "live event will begin" in low or "premieres in" in low:

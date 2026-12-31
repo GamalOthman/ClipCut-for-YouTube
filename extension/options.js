@@ -96,13 +96,19 @@ $("update").addEventListener("click", async () => {
 });
 
 // stored in the browser, not by the helper
-chrome.storage.local.get({ notify: true }, (d) => { $("notify").checked = !!d.notify; });
-$("notify").addEventListener("change", () => {
-  chrome.storage.local.set({ notify: $("notify").checked });
+chrome.storage.local.get({ notify: true, theme: "classic" }, (d) => {
+  $("notify").checked = !!d.notify;
+  const t = document.querySelector(`#theme [value="${d.theme}"]`);
+  if (t) t.checked = true;
+});
+function store(change) {
+  chrome.storage.local.set(change);
   $("saved").textContent = "Saved.";
   clearTimeout(savedTimer);
   savedTimer = setTimeout(() => { $("saved").textContent = ""; }, 1500);
-});
+}
+$("notify").addEventListener("change", () => store({ notify: $("notify").checked }));
+$("theme").addEventListener("change", (e) => store({ theme: e.target.value }));   // theme.js and content.js apply it
 
 (async () => {
   const answer = await call({ type: "get_settings" });

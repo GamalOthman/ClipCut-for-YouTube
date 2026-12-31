@@ -1,0 +1,39 @@
+/* Colors and shared look of the drop-down, Settings and the welcome page. A theme only changes colors.
+   Each has a light and a dark version, following the browser. content.js has the colors for the marks. */
+:root {
+  --bg:#f6f7f9; --card:#fff; --text:#1f2328; --muted:#5f6670; --line:#dfe2e6;
+  --accent:#d93025; --go:#d93025; --on:#fff; --time:#1f2328; --ok:#188038; --err:#c5221f; --warn:#8a6100;
+}
+:root[data-theme=ice] {
+  --bg:linear-gradient(170deg,#eaf6ff,#f6faff 45%,#eef0ff); --card:#fff; --text:#0c2a3f; --muted:#4a6579; --line:#c9e0ef;
+  --accent:#0369a1; --go:linear-gradient(100deg,#0369a1,#4f46e5); --time:#075985;
+}
+:root[data-theme=fire] {
+  --bg:linear-gradient(170deg,#fff1e2,#fffaf5 45%,#ffeceb); --card:#fff; --text:#3b1a0c; --muted:#7d5a48; --line:#f3d8c4;
+  --accent:#c2410c; --go:linear-gradient(100deg,#c2410c,#d61f3a); --time:#b03a08;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#1b1c1f; --card:#28292d; --text:#e8eaed; --muted:#a2a8ae; --line:#3c4043;
+    --accent:#f28b82; --time:#e8eaed; --ok:#81c995; --err:#f28b82; --warn:#fdd663;
+  }
+  :root[data-theme=ice] {
+    --bg:linear-gradient(170deg,#0a2135,#0a1626 50%,#131735); --card:#12304a; --text:#e6f5ff; --muted:#9dbdd3; --line:#22496a;
+    --accent:#6fd3ff; --time:#9be2ff;
+  }
+  :root[data-theme=fire] {
+    --bg:linear-gradient(170deg,#331208,#1d0d08 50%,#2e0b10); --card:#401d10; --text:#fff0e6; --muted:#d6ab95; --line:#653220;
+    --accent:#ff9d5c; --time:#ffbe85; --err:#ff9a92;
+  }
+}
+* { box-sizing:border-box; }
+html { min-height:100%; background:var(--bg) fixed; }
+body { margin:0; color:var(--text); font-family:"Segoe UI Variable Text","Segoe UI",Roboto,Arial,sans-serif; accent-color:var(--accent); }
+button, select, input[type=text] { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:9px; }
+button { cursor:pointer; white-space:nowrap; transition:border-color .15s, filter .15s; }
+button:hover:not(:disabled), select:hover { border-color:var(--accent); }
+button:disabled { opacity:.45; cursor:default; }
+button.go { background:var(--go); border-color:transparent; color:var(--on); font-weight:600; }
+button.go:hover:not(:disabled) { border-color:transparent; filter:brightness(1.1); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.muted { color:var(--muted); } .ok { color:var(--ok); } .err { color:var(--err); } .warn { color:var(--warn); }

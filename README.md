@@ -28,14 +28,14 @@ your own uploads, and videos whose owner lets you save them.
 
 You're watching a two-hour video and only need four minutes of it. Normally that means copying the link, finding a downloader, guessing timestamps, then trimming the file in an editor.
 
-With ClipCut you press **`[`** where the part starts, **`]`** where it ends, and click **Download clip**. Done. The clip lands in your Downloads folder while you keep watching.
+With ClipCut you press **`[`** where the part starts, **`]`** where it ends (or drag the two marks on the progress bar), and click **Download**. Done. The clip lands in your Downloads folder while you keep watching.
 
 ## Features
 
 | | |
 |---|---|
-| ✂️ **Cut while you watch** | A small scissors icon sits in YouTube's own player bar. Mark start and end with a click, or with the `[` and `]` keys (any keyboard layout, even in full screen). |
-| 🎯 **See exactly what you'll get** | The marked part glows yellow on the progress bar. Jump to a mark, nudge it by ±1 second, or **Preview** the clip before downloading. |
+| ✂️ **Cut while you watch** | A small scissors icon sits in YouTube's own player bar. Click it, then drag the start and end on the progress bar or type exact times. The `[` and `]` keys mark too (any keyboard layout, even in full screen). |
+| 🎯 **See exactly what you'll get** | The marked part glows on the progress bar. Jump to a mark, nudge it by ±1 second, or **Preview** the clip before downloading. |
 | 🎬 **Video or audio** | MP4 or MKV up to 4K, or MP3 / M4A audio only. Optional precise cutting and file shrinking. |
 | 📥 **Keeps going in the background** | Leave the page, open other tabs, queue more downloads. Progress shows on the toolbar icon, and a Windows notification tells you when it's saved. |
 | 🔁 **Remembers your downloads** | The toolbar drop-down lists your last 50 downloads. If one failed, or the browser closed halfway, press **Retry**. |
@@ -82,16 +82,18 @@ That's expected. Windows shows this for new programs that don't have a paid publ
 
 | To… | Do this |
 |---|---|
-| Mark the start / end | Press `[` / `]`, or click ✂️ → **Mark start** / **Mark end** |
-| Download the marked part | ✂️ → **Download clip** |
-| Download only the sound | ✂️ → **Download clip, audio only** or **Download whole video, audio only**, or right-click a video link (MP3 at 192 kbps unless you change it in Settings) |
-| Download the whole video | ✂️ → **Download whole video**, or right-click a video link |
+| Mark the start / end | Click ✂️ and drag the two marks, change the minutes or seconds in the box above each (or in the drop-down), or press `[` / `]` |
+| Download the marked part | Click **Download** next to the end mark. The drop-down opens: choose what you want, then **Download clip** |
+| Download only the sound | Choose **Audio only** in the drop-down, or right-click a video link (MP3 at 192 kbps unless you change it in Settings) |
+| Download the whole video | Click the **ClipCut** icon in the toolbar → **Whole video**, or right-click a video link |
 | Check, nudge or preview marks | Click the **ClipCut** icon in the toolbar |
 | Watch progress, cancel, see the queue | Click the **ClipCut** icon in the toolbar |
 | Try a failed download again, or find a saved file | **ClipCut** icon in the toolbar → **History** → **Retry** or **Show** |
-| Change quality, format, folder, notifications | Toolbar icon → **Settings** |
+| Choose the resolution for one video | Click the **ClipCut** icon in the toolbar and pick it next to **Video** (it lists what the video has, up to 2160p) |
+| Change the colors | Toolbar icon → **Settings** → **Look**: Classic, Ice or Fire |
+| Change the usual resolution, format, folder, notifications | Toolbar icon → **Settings** |
 
-With only a start mark, the clip runs to the end. With only an end mark, it starts at 0:00. Files go to `Downloads\YouTube Clips` unless you pick another folder.
+A new clip begins as 30 seconds from where you are in the video; **Download** appears once you set the end. Click ✂️ again to put the marks away. If you mark only the end, the clip starts at 0:00. Files go to `Downloads\YouTube Clips` unless you pick another folder.
 
 **History:** the list stays in your browser on this PC. **Clear list** empties it without touching your files, and downloads from private windows are never stored.
 

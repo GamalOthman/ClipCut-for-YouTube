@@ -262,6 +262,8 @@ def download(msg):
         s = E.load_settings()
         if msg.get("mode") in ("video", "audio"):
             s["mode"] = msg["mode"]
+        if msg.get("max_res") in E.RESOLUTIONS:      # chosen for this download; otherwise the one from Settings
+            s["max_res"] = msg["max_res"]
         url = str(msg.get("url") or "")
         start, end = msg.get("start"), msg.get("end")
         start = float(start) if start is not None else None
@@ -393,7 +395,7 @@ def info_fields():
         "tools": tools_found(), "ytdlp_version": ytdlp_version["value"],
         "tool_paths": {n: E.tool(n) for n in ("yt-dlp", "ffmpeg", "deno")},
         "latest": E.load_state().get("latest"),
-        "settings": s, "dest_name": Path(s["dest"]).name,
+        "settings": s, "resolutions": E.RESOLUTIONS, "dest_name": Path(s["dest"]).name,
     }
 
 
