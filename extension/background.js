@@ -20,9 +20,9 @@ const notified = new Map(); // notification id -> file path
 // ---- helper connection ----------------------------------------------------------------
 function hostError(message) {
   const m = message || "";
-  if (/not found/i.test(m)) return "The helper isn't installed. Run Setup.bat, then reload this page.";
-  if (/forbidden/i.test(m)) return "The helper doesn't accept this extension. Run Setup.bat again.";
-  if (/exited/i.test(m)) return "The helper stopped unexpectedly. Run Setup.bat again.";
+  if (/not found/i.test(m)) return "The helper isn't installed. Run ClipCut Setup, then reload this page.";
+  if (/forbidden/i.test(m)) return "The helper doesn't accept this extension. Run ClipCut Setup again.";
+  if (/exited/i.test(m)) return "The helper stopped unexpectedly. Run ClipCut Setup again.";
   return "Helper error: " + m;
 }
 
@@ -47,6 +47,7 @@ function onHostMessage(m) {
     if (p) {
       pending.delete(m.id);
       clearTimeout(p.timer);
+      m.newer = newerVersion(m.latest);
       if (m.settings) { info = { ok: true, ...m }; infoTime = Date.now(); }
       p.resolve({ ok: m.ok !== false, ...m, error: m.ok === false ? m.message : undefined });
     }
@@ -74,7 +75,7 @@ function request(msg, timeout = 15000) {
     const id = nextReq++;
     const timer = setTimeout(() => {
       pending.delete(id);
-      resolve({ ok: false, error: "The helper didn't answer. Run Setup.bat again." });
+      resolve({ ok: false, error: "The helper didn't answer. Run ClipCut Setup again." });
     }, timeout);
     pending.set(id, { resolve, timer });
     try {
@@ -85,6 +86,14 @@ function request(msg, timeout = 15000) {
       resolve({ ok: false, error: hostError(e.message) });
     }
   });
+}
+
+// the newest ClipCut version if it is newer than this one, else null
+function newerVersion(latest) {
+  const a = String(latest || "").split(".").map(Number);
+  const b = chrome.runtime.getManifest().version.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? latest : null;
+  return null;
 }
 
 async function ping() {
@@ -332,4 +341,9 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
     default:
       return false;
   }
+});
+
+// first install: show that it worked, whether the helper answers, and what to do next
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === "install") chrome.tabs.create({ url: "welcome.html" });
 });

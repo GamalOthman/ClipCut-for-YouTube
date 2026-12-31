@@ -127,13 +127,15 @@ function renderJobs() {
 
   renderHistory(j.history || []);
 
+  $("newver").hidden = !(info && info.newer);
+  if (!$("newver").hidden) $("newver").firstChild.textContent = `ClipCut ${info.newer} is out. Get it`;
   const t = $("tools");
   t.className = "msg";
   t.textContent = "";
-  if (info && info.ok === false) { t.className = "msg err"; t.textContent = info.error || "The helper isn't answering. Run Setup.bat again."; }
+  if (info && info.ok === false) { t.className = "msg err"; t.textContent = info.error || "The helper isn't answering. Run ClipCut Setup again."; }
   else if (info && info.tools) {
     const missing = ["yt-dlp", "ffmpeg", "deno"].filter((k) => !info.tools[k]);
-    if (missing.length) { t.className = "msg err"; t.textContent = "Missing: " + missing.join(", ") + ". Run Setup.bat again."; }
+    if (missing.length) { t.className = "msg err"; t.textContent = "Missing: " + missing.join(", ") + ". Run ClipCut Setup again."; }
     else if (info.settings) {
       const s = info.settings;
       t.className = "msg muted";

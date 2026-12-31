@@ -29,7 +29,7 @@ function fillChoices(choices) {
 
 function show(answer) {
   if (!answer.ok && !answer.settings) {
-    $("error").textContent = answer.error || answer.message || "The helper isn't answering. Run Setup.bat again.";
+    $("error").textContent = answer.error || answer.message || "The helper isn't answering. Run ClipCut Setup again.";
     return;
   }
   $("error").textContent = "";
@@ -41,6 +41,8 @@ function show(answer) {
   }
   $("dest").value = s.dest || "";
   $("compress_level").disabled = !$("compress").checked;
+  $("newver").hidden = !(answer.newer);
+  if (!$("newver").hidden) $("newver").firstChild.textContent = `ClipCut ${answer.newer} is out. Get it`;
   const t = answer.tools || {};
   const parts = ["yt-dlp", "ffmpeg", "deno"].map((n) => `${n}: ${t[n] ? "found" : "MISSING"}`);
   $("tools").innerHTML = "";
