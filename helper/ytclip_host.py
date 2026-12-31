@@ -28,6 +28,7 @@ import ytclip_engine as E          # noqa: E402
 VERSION = "2.0.0"
 IS_WINDOWS = os.name == "nt"
 UPDATE_EVERY = 7 * 24 * 3600       # check for a new yt-dlp once a week
+RETRY_UPDATE = 6 * 3600            # sooner if that failed, for example because the PC was offline
 
 STDIN = sys.stdin.buffer
 STDOUT = sys.stdout.buffer
@@ -42,6 +43,8 @@ out_lock = threading.Lock()
 
 
 def log(text):
+    if getattr(threading.current_thread(), "private", False):
+        return                     # a download from a private window: its link and title stay out of the log
     try:
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
@@ -116,7 +119,7 @@ def update_ytdlp():
         if deno_cmd:                   # a failure here is only logged: the current Deno keeps working
             deno_out = run_quiet(deno_cmd, 300)[1]
             log("deno upgrade: " + deno_out.replace("\n", " | "))
-        E.save_state(last_update=time.time())
+        E.save_state(last_update=time.time() - (0 if rc == 0 else UPDATE_EVERY - RETRY_UPDATE))
         read_version()
     last = out.splitlines()[-1] if out else ""
     return rc == 0, last or ("Updated." if rc == 0 else "Update failed.")
@@ -304,10 +307,10 @@ def download(msg):
         if job.cancelled:
             result = "cancelled"
         elif rc == 0:
-            lines = [l.strip() for l in path_file.read_text(encoding="utf-8", errors="replace").splitlines()]
-            lines = [l for l in lines if l]
+            saved = path_file.read_text(encoding="utf-8", errors="replace") if path_file.exists() else ""
+            lines = [l.strip() for l in saved.splitlines() if l.strip()]
             if not lines:
-                raise RuntimeError("The download finished, but no file was saved.")
+                raise RuntimeError(hint or "The download finished, but no file was saved.")
             final = Path(lines[-1])
             result = "ok"
         else:
@@ -319,7 +322,11 @@ def download(msg):
             rc, _, last_err = run(E.compress_command(ffmpeg, final, tmp, crf),
                                   "Making the file smaller", E.probe_duration(final))
             if rc == 0 and not job.cancelled:
-                os.replace(tmp, final)
+                if tmp.stat().st_size < final.stat().st_size:
+                    os.replace(tmp, final)
+                else:                  # it was already well compressed
+                    log("Making it smaller didn't help, so the original is kept.")
+                    tmp.unlink()
             else:
                 try:
                     tmp.unlink()
@@ -425,6 +432,9 @@ def handle(msg):
         else:
             job.cancelled = False
             job.thread = threading.Thread(target=download, args=(msg,), daemon=True)
+            job.thread.private = bool(msg.get("private"))
+            if job.thread.private:
+                log("download from a private window (not logged)")
             job.thread.start()
     elif kind == "cancel":
         job.cancel()

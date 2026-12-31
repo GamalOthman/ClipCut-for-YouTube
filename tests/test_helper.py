@@ -29,6 +29,9 @@ if "--version" in a:
 elif "-U" in a:
     time.sleep(2)
     print("Updated")
+    sys.exit(int(os.environ.get("FAKE_UPDATE_CODE", "0")))
+elif a[-1].endswith("live0000000") and "!is_live" in a:
+    print("[download] Title does not pass filter (!is_live), skipping ..")
 else:
     print("[download]  10.0% of 5MiB at 1MiB/s ETA 00:09", flush=True)
     folder = a[a.index("-P") + 1]
@@ -64,8 +67,8 @@ class HelperTest(unittest.TestCase):
     def write(self, name, data):
         (self.root / name).write_text(json.dumps(data))
 
-    def start(self, seconds="0"):
-        env = dict(os.environ, LOCALAPPDATA=str(self.home), TMPDIR=str(self.temp), FAKE_SECONDS=seconds,
+    def start(self, seconds="0", **more):
+        env = dict(os.environ, LOCALAPPDATA=str(self.home), TMPDIR=str(self.temp), FAKE_SECONDS=seconds, **more,
                    https_proxy="http://127.0.0.1:9")      # no network: the new-version check fails at once
         self.p = subprocess.Popen([sys.executable, "-B", str(HOST)], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, env=env)
@@ -161,6 +164,51 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(self.wait_for("done")["result"], "ok")
         self.assertIn("Updating yt-dlp first", self.wait_for("status")["text"])
         self.assertEqual((self.bin / "deno.log").read_text().strip(), "upgrade")
+
+    def test_failed_update_is_tried_again_the_same_day(self):
+        self.write("state.json", {"last_update": 0})
+        self.start(FAKE_UPDATE_CODE="1")
+        self.tell(type="ping", id=1)
+        self.tell(type="download", url=URL)
+        self.wait_for("done")
+        age = time.time() - json.loads((self.root / "state.json").read_text())["last_update"]
+        self.assertTrue(6 * 24 * 3600 < age < 7 * 24 * 3600, age)
+
+    def test_live_stream_is_refused(self):
+        self.start()
+        self.tell(type="download", url="https://www.youtube.com/watch?v=live0000000")
+        done = self.wait_for("done")
+        self.assertEqual(done["result"], "error")
+        self.assertIn("still live", done["message"])
+
+    def test_private_download_is_not_logged(self):
+        self.start()
+        self.tell(type="download", url=URL, private=True)
+        self.assertEqual(self.wait_for("done")["result"], "ok")
+        time.sleep(0.2)
+        text = (self.root / "helper.log").read_text()
+        self.assertNotIn("aaaaaaaaaaa", text)
+        self.assertNotIn("Title", text)
+        self.tell(type="download", url=URL)
+        self.wait_for("done", 2)
+        self.assertIn("aaaaaaaaaaa", (self.root / "helper.log").read_text())
+
+    def test_making_it_smaller_never_makes_it_bigger(self):
+        self.write("settings.json", {"dest": str(self.dest), "compress": True})
+        self.start()
+        for n, (made, kept) in enumerate((("much bigger", "video"), ("tiny", "tiny")), 1):
+            (self.bin / "ffmpeg").write_text(f"#!/bin/sh\nfor last; do :; done\nprintf '{made}' > \"$last\"\n")
+            self.tell(type="download", url=URL)
+            done = self.wait_for("done", n)
+            self.assertEqual((done["result"], Path(done["file"]).read_text()), ("ok", kept))
+            time.sleep(0.2)
+
+    def test_resolution_above_1080p_comes_before_h264(self):
+        def sort(res):
+            cmd = E.build_command("yt-dlp", dict(E.DEFAULTS, max_res=res), URL, None, None, "folder", "path.txt")
+            return cmd[cmd.index("-S") + 1]
+        self.assertTrue(sort("2160p").startswith("lang,res:2160,vcodec:h264,"))
+        self.assertTrue(sort("1080p").startswith("vcodec:h264,lang,res:1080,"))
 
     def test_cancel_while_waiting_for_the_update(self):
         self.write("state.json", {"last_update": 0})
