@@ -11,9 +11,10 @@ const pending = new Map();  // request id -> {resolve, timer}
 
 let current = null;         // the running download
 const queue = [];           // waiting downloads
-let last = null;            // the last finished download (ok / error / cancelled)
-let lastSeen = true;        // has the popup shown the last result?
-let nextJob = 1;
+let history = [];           // finished downloads, newest first (ok / error / cancelled)
+const KEEP = 50;            // how many of them to remember
+let unseen = null;          // result the popup hasn't shown yet: "ok" | "error" (an error wins)
+let nextJob = Date.now();   // ids stay unique when the browser restarts, because the history is kept
 const notified = new Map(); // notification id -> file path
 
 // ---- helper connection ----------------------------------------------------------------
@@ -93,6 +94,37 @@ async function ping() {
   return answer;
 }
 
+// ---- history ----------------------------------------------------------------------------
+// Kept in the browser's own storage on this PC. "unfinished" is a copy of the running and waiting
+// downloads: if the browser closes, they come back as failed ones that can be retried.
+const loaded = chrome.storage.local.get({ history: [], unfinished: [] }).then((s) => {
+  const cut = s.unfinished.map((j) => ({ ...j, state: "error", file: null, time: j.time || Date.now(),
+    text: "The browser or ClipCut was closed before this finished." }));
+  history = [...history, ...cut.reverse(), ...s.history].slice(0, KEEP);
+  if (cut.length) save();
+}).catch(() => {});
+
+// Only what the list shows and Retry needs.
+function record(j) {
+  return { id: j.id, vid: j.vid, start: j.start, end: j.end, duration: j.duration, mode: j.mode, live: j.live,
+    title: j.title, label: j.label, state: j.state, text: j.text, file: j.file, time: j.time };
+}
+
+function save() {
+  loaded.then(() => chrome.storage.local.set({
+    history: history.filter((j) => !j.private).map(record),
+    unfinished: [current, ...queue].filter((j) => j && !j.private).map(record),
+  })).catch(() => {});
+}
+
+async function retry(id) {
+  await loaded;
+  const i = history.findIndex((j) => j.id === id && j.state !== "ok");
+  if (i < 0) return { ok: false, error: "This download is no longer in the history." };
+  const [job] = history.splice(i, 1);   // it comes back with its new result
+  return enqueue(job, job.private);
+}
+
 // ---- queue ------------------------------------------------------------------------------
 async function cookieText() {
   const cookies = await chrome.cookies.getAll({ domain: "youtube.com" });
@@ -105,16 +137,18 @@ async function cookieText() {
   return lines.join("\n") + "\n";
 }
 
-function enqueue(msg) {
+function enqueue(msg, isPrivate) {
   const job = {
     id: nextJob++, vid: msg.vid, url: "https://www.youtube.com/watch?v=" + msg.vid,
     start: msg.start ?? null, end: msg.end ?? null, duration: msg.duration ?? null,
     mode: msg.mode || null, live: msg.live || null, diag: msg.diag || null,
     title: msg.title || "YouTube video", label: msg.label || "whole video",
     state: "queued", pct: null, stage: "", detail: "", text: null, file: null,
+    time: Date.now(), private: !!isPrivate,   // from a private window: listed until the browser closes, never stored
   };
   queue.push(job);
   startNext();
+  save();
   update();
   return { ok: true, id: job.id, position: current === job ? 0 : queue.indexOf(job) + 1 };
 }
@@ -147,8 +181,12 @@ function finish(result, file, message) {
   job.file = file || null;
   job.text = result === "ok" ? null : (message || (result === "cancelled" ? "Cancelled." : "Download failed."));
   if (result === "ok") job.pct = 100;
-  last = job;
-  lastSeen = false;
+  job.time = Date.now();
+  history.unshift(job);
+  history.length = Math.min(history.length, KEEP);
+  if (result === "error") unseen = "error";
+  else if (result === "ok" && !unseen) unseen = "ok";
+  save();
   notify(job);
   update();
   startNext();
@@ -161,14 +199,14 @@ function cancel(id) {
     return;
   }
   const i = queue.findIndex((j) => j.id === id);
-  if (i >= 0) { queue.splice(i, 1); update(); }
+  if (i >= 0) { queue.splice(i, 1); save(); update(); }
 }
 
 // ---- what the user sees: badge, notification, open popup ---------------------------------
 function snapshot() {
   const pick = (j) => j && { id: j.id, vid: j.vid, title: j.title, label: j.label, state: j.state, pct: j.pct,
-    stage: j.stage, detail: j.detail, text: j.text, file: j.file };
-  return { current: pick(current), queue: queue.map(pick), last: pick(last) };
+    stage: j.stage, detail: j.detail, text: j.text, file: j.file, time: j.time };
+  return { current: pick(current), queue: queue.map(pick), history: history.map(pick) };
 }
 
 let badgeTimer = null;
@@ -176,15 +214,16 @@ function update() {
   let text = "", color = "#d93025";
   if (current) {
     text = typeof current.pct === "number" ? Math.floor(current.pct) + "%" : "...";
-  } else if (last && !lastSeen) {
-    if (last.state === "ok") { text = "✓"; color = "#188038"; }
-    else if (last.state === "error") { text = "!"; }
+  } else if (unseen === "ok") {
+    text = "✓"; color = "#188038";
+  } else if (unseen === "error") {
+    text = "!";
   }
   chrome.action.setBadgeBackgroundColor({ color }).catch(() => {});
   chrome.action.setBadgeText({ text }).catch(() => {});
   clearTimeout(badgeTimer);
-  if (!current && last && last.state === "ok" && !lastSeen) {
-    badgeTimer = setTimeout(() => { lastSeen = true; update(); }, 60000);
+  if (!current && unseen === "ok") {
+    badgeTimer = setTimeout(() => { unseen = null; update(); }, 60000);
   }
   chrome.runtime.sendMessage({ type: "jobs", jobs: snapshot() }).catch(() => {});
 }
@@ -236,7 +275,7 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-chrome.contextMenus.onClicked.addListener(async (data) => {
+chrome.contextMenus.onClicked.addListener(async (data, tab) => {
   const vid = videoIdFrom(data.linkUrl || data.pageUrl || "");
   if (!vid) return;
   let mode = "audio";
@@ -245,29 +284,32 @@ chrome.contextMenus.onClicked.addListener(async (data) => {
     mode = st && st.settings ? st.settings.mode : "video";
   }
   const title = data.linkUrl ? (data.selectionText || "YouTube video " + vid) : "YouTube video " + vid;
-  enqueue({ vid, mode, title, label: mode === "audio" ? "whole video, audio only" : "whole video" });
+  enqueue({ vid, mode, title, label: mode === "audio" ? "whole video, audio only" : "whole video" },
+    tab && tab.incognito);
 });
 
 // ---- messages from the popup, the page and the Settings page ----------------------------
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
   switch (msg.type) {
     case "hello":
-      if (msg.from === "popup" && last && !current) { lastSeen = true; update(); }
-      ping().then((answer) => send({ info: answer, jobs: snapshot() }));
+      if (msg.from === "popup" && unseen) { unseen = null; update(); }
+      Promise.all([ping(), loaded]).then(([answer]) => send({ info: answer, jobs: snapshot() }));
       return true;
     case "download":
-      send(enqueue(msg));
+      send(enqueue(msg, sender.tab && sender.tab.incognito));
       return false;
     case "cancel":
       cancel(msg.id ?? null);
       send({ ok: true });
       return false;
-    case "clear_last":
-      last = null; lastSeen = true; update();
-      send({ ok: true });
-      return false;
+    case "retry":
+      retry(msg.id).then(send);
+      return true;
+    case "clear_history":
+      loaded.then(() => { history = []; unseen = null; save(); update(); send({ ok: true }); });
+      return true;
     case "open":
-      try { getPort().postMessage({ type: "open", path: msg.path ?? ((last && last.file) || "") }); } catch (e) { /* ignore */ }
+      try { getPort().postMessage({ type: "open", path: msg.path || "" }); } catch (e) { /* ignore */ }
       send({ ok: true });
       return false;
     case "open_options":

@@ -44,6 +44,14 @@
   .job .sub { color:var(--muted); font-size:12px; }
   .q { display:flex; align-items:center; gap:6px; padding:3px 0; }
   .q .name { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); }
+  .head { display:flex; justify-content:space-between; align-items:baseline; }
+  #history { max-height:190px; overflow-y:auto; margin-right:-8px; padding-right:8px; }
+  .h { display:flex; align-items:center; gap:8px; padding:6px 0; }
+  .h + .h { border-top:1px solid var(--line); }
+  .h .what { flex:1; min-width:0; }
+  .h .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .h .sub { color:var(--muted); font-size:12px; }
+  .h .why { font-size:12px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
   .hide { display:none !important; }
   .empty { color:var(--muted); }
 </style>
@@ -85,6 +93,11 @@
   <h2>Downloads</h2>
   <div id="jobs"></div>
   <div class="msg" id="tools"></div>
+</section>
+
+<section id="past" class="hide">
+  <div class="head"><h2>History</h2><a class="link" id="forget" title="Empties this list. Your saved files stay.">Clear list</a></div>
+  <div id="history"></div>
 </section>
 
 <script src="popup.js"></script>
