@@ -336,13 +336,17 @@
   }
 
   let seekTimer = null;
+  function follow() {   // not while the last jump is still loading: many jumps at once can leave a live stream stuck
+    const v = getVideo();
+    if (v && !v.seeking) jump(drag.which);
+  }
   function moveDrag(e) {
     if (!drag || !range() || st[drag.which] == null) return;
     const pos = posAt(e.clientX - drag.dx);
     if (Math.abs(pos - st[drag.which]) < 0.01) return;
     if (drag.which === "start") setStart(st.chosen.end ? Math.min(pos, st.end - 1) : pos);
     else setEnd(Math.max(pos, st.start + 1));
-    if (!seekTimer) seekTimer = setTimeout(() => { seekTimer = null; if (drag) jump(drag.which); }, 120);   // show that moment
+    if (!seekTimer) seekTimer = setTimeout(() => { seekTimer = null; if (drag) follow(); }, 120);   // show that moment
   }
 
   function endDrag(e) {
@@ -499,12 +503,18 @@
     if (which === "start") setStart(v); else setEnd(v);
   }
 
-  function jump(which) {
+  function jump(which, again) {
     const v = getVideo();
     if (!v || st[which] == null || adShowing()) return;
     if (st.live === "now") {
-      const vid = st.vid;
-      v.addEventListener("seeked", () => measure(which, vid), { once: true });
+      const vid = st.vid, pos = st[which];
+      v.addEventListener("seeked", () => {
+        measure(which, vid);
+        setTimeout(() => {   // a paused live stream sometimes stops short of the place: go there once more
+          if (!again && !drag && v.paused && st.vid === vid && st[which] === pos && Math.abs(v.currentTime - mediaTime(pos)) > 0.25 &&
+              Math.abs(v.currentTime - mediaTime(pos)) < 15) jump(which, true);
+        }, 400);
+      }, { once: true });
     }
     v.currentTime = Math.max(0, mediaTime(st[which]));
   }
