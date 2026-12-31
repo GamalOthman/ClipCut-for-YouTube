@@ -76,8 +76,12 @@ function fillChoice() {
   if (!s) return;
   $("mode").value = picked.mode || s.mode || "video";
   // a helper from before this choice existed sends no list: the choice stays hidden
-  $("res").replaceChildren(...(info.resolutions || []).map((r) => new Option(r === "Best" ? "Best quality" : r, r)));
-  $("res").value = picked.max_res || s.max_res;
+  // and a page that can't tell which resolutions the video has gives the full list
+  const top = picked.heights ? Math.max(...picked.heights) : Infinity;
+  const list = (info.resolutions || []).filter((r) => r === "Best" || !picked.heights || picked.heights.includes(parseInt(r, 10)));
+  $("res").replaceChildren(...list.map((r) => new Option(r === "Best" ? "Best quality" : r, r)));
+  const want = picked.max_res || s.max_res;
+  $("res").value = list.includes(want) ? want : list.find((r) => parseInt(r, 10) <= Math.min(top, parseInt(want, 10))) || "Best";
   renderChoice();
 }
 const maxRes = () => $("res").value || null;
@@ -190,7 +194,9 @@ $("whole").onclick = () => download(true);
 
 // ---- start -------------------------------------------------------------------------------
 (async () => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const from = Number(new URLSearchParams(location.search).get("tab"));   // set when it opened as a small window
+  const [tab] = from ? [await chrome.tabs.get(from).catch(() => null)] : await chrome.tabs.query({ active: true, currentWindow: true });
+  if (from) window.onfocus = () => cmd("state");   // the marks may have moved meanwhile
   const onYouTube = tab && /^https?:\/\/(www|m)\.youtube\.com\//.test(tab.url || "");
   if (onYouTube) {
     tabId = tab.id;

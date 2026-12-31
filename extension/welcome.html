@@ -4,12 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipCut is ready</title>
+<link rel="stylesheet" href="theme.css">
+<script src="theme.js"></script>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1f2328; --muted:#5f6670; --line:#d9dde3; --accent:#d93025; --ok:#188038; --err:#c5221f; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#17181a; --card:#202124; --text:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --accent:#f28b82; --ok:#81c995; --err:#f28b82; }
-  }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 "Segoe UI", Roboto, Arial, sans-serif; }
+  body { font-size:16px; line-height:1.55; }
   main { max-width:600px; margin:48px auto; padding:0 20px; }
   img { width:56px; }
   h1 { font-size:26px; margin:12px 0 4px; }
@@ -18,7 +16,7 @@
   ol { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 18px 18px 42px; }
   li + li { margin-top:8px; }
   kbd { border:1px solid var(--line); border-radius:5px; padding:1px 7px; font:inherit; }
-  .muted { color:var(--muted); font-size:14px; }
+  .muted { font-size:14px; }
 </style>
 </head>
 <body>
@@ -28,8 +26,8 @@
   <p id="helper">Checking the helper on your PC…</p>
   <ol>
     <li>Open a YouTube video. If it was already open, press F5 on it.</li>
-    <li>Press <kbd>[</kbd> where the part starts and <kbd>]</kbd> where it ends, or use the scissors icon in the player.</li>
-    <li>Click the scissors, then <b>Download clip</b>.</li>
+    <li>Press <kbd>[</kbd> where the part starts and <kbd>]</kbd> where it ends, or click the scissors icon in the player and drag the two marks.</li>
+    <li>Click <b>Download</b> next to the end mark, choose what you want, then <b>Download clip</b>.</li>
   </ol>
   <p class="muted">ClipCut is meant for openly licensed videos (such as Creative Commons), your own uploads, and videos whose owner lets you save them.</p>
 </main>

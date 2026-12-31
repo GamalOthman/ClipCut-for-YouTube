@@ -257,6 +257,19 @@ chrome.notifications.onClicked.addListener((id) => {
   chrome.notifications.clear(id);
 });
 
+// ---- the Download button on the page ------------------------------------------------------
+let dropWindow = null;
+async function openDropdown(tab) {
+  try {
+    await chrome.action.openPopup({ windowId: tab.windowId });
+  } catch (e) {   // browsers before version 127 don't allow it: show the same drop-down in a small window
+    if (dropWindow != null) chrome.windows.remove(dropWindow).catch(() => {});
+    const w = await chrome.windows.create({ url: `popup.html?tab=${tab.id}`, type: "popup", width: 360, height: 620 });
+    dropWindow = w.id;
+  }
+  return { ok: true };
+}
+
 // ---- right-click menu -------------------------------------------------------------------
 function videoIdFrom(url) {
   try {
@@ -321,6 +334,9 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
       try { getPort().postMessage({ type: "open", path: msg.path || "" }); } catch (e) { /* ignore */ }
       send({ ok: true });
       return false;
+    case "open_dropdown":
+      openDropdown(sender.tab).then(send, (e) => send({ ok: false, error: e.message }));
+      return true;
     case "open_options":
       chrome.runtime.openOptionsPage();
       send({ ok: true });

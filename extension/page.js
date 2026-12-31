@@ -30,6 +30,9 @@
         duration: v ? num(v.duration) : null,
         seekStart: seek ? num(seek.start(0)) : null,
         seekEnd: seek ? num(seek.end(seek.length - 1)) : null,
+        // "1080p60" -> 1080: the resolutions this video has
+        heights: [...new Set(((pr.streamingData && pr.streamingData.adaptiveFormats) || [])
+          .map((f) => parseInt(f.qualityLabel, 10)).filter((n) => n > 0))],
         ad: !!(p && p.classList.contains("ad-showing")),
         ps: ps ? {
           current: num(ps.current), seekableStart: num(ps.seekableStart), seekableEnd: num(ps.seekableEnd),
