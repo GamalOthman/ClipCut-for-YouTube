@@ -511,8 +511,9 @@
       v.addEventListener("seeked", () => {
         measure(which, vid);
         setTimeout(() => {   // a paused live stream sometimes stops short of the place: go there once more
-          if (!again && !drag && v.paused && st.vid === vid && st[which] === pos && Math.abs(v.currentTime - mediaTime(pos)) > 0.25 &&
-              Math.abs(v.currentTime - mediaTime(pos)) < 15) jump(which, true);
+          if (!again && !drag && v.paused && st.vid === vid && st[which] === pos && Math.abs(v.currentTime - mediaTime(pos)) > 0.25) {
+            jump(which, true);
+          }
         }, 400);
       }, { once: true });
     }
