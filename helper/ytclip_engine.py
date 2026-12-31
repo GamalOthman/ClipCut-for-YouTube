@@ -185,16 +185,16 @@ def hms_to_sec(match):
     return int(match.group(1)) * 3600 + int(match.group(2)) * 60 + float(match.group(3))
 
 
-def probe_duration(path):
-    """Length of a media file in seconds using ffprobe; None if unknown."""
+def probe(path, what):
+    """"duration" or "start_time" of a media file in seconds using ffprobe; None if unknown."""
     ffprobe = tool("ffprobe")
     if not ffprobe:
         return None
     try:
-        out = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration",
+        out = subprocess.run([ffprobe, "-v", "error", "-show_entries", f"format={what}",
                               "-of", "default=nw=1:nk=1", str(path)], capture_output=True,
                              text=True, timeout=30, creationflags=NO_WINDOW).stdout.strip()
-        return float(out) or None
+        return float(out)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
@@ -254,42 +254,49 @@ def move_to_free_name(src, dest):
 
 
 # ---- commands -------------------------------------------------------------------------
-def build_command(ytdlp, s, url, start, end, folder, path_file, cookies_file=None, live_now=False):
+def format_args(s):
+    """yt-dlp options that pick the formats the settings ask for."""
+    if s["mode"] == "audio":
+        codec = "mp3" if s["audio_format"] == "mp3" else "mp4a"
+        return ["-f", f"ba[acodec^={codec}]/ba/b"]
+    res = "res" if s["max_res"] == "Best" else "res:" + s["max_res"].rstrip("p")
+    if s["prefer_h264"] and s["max_res"] in ("Best", "2160p", "1440p"):
+        # YouTube's H.264 stops at 1080p, so above that the resolution has to come first
+        sort = f"lang,{res},vcodec:h264,quality,fps,hdr:12,acodec:aac"
+    elif s["prefer_h264"]:
+        sort = f"vcodec:h264,lang,{res},quality,fps,hdr:12,acodec:aac"
+    else:
+        sort = f"lang,{res},quality,fps"
+    return ["-S", sort]
+
+
+def clip_tag(start, end):
+    """What a clip's file name says about its times."""
+    return f" [{name_time(start or 0)} - {name_time(end) if end is not None else 'end'}]"
+
+
+def build_command(ytdlp, s, url, start, end, folder, path_file, cookies_file=None):
     """yt-dlp command that saves into folder and writes the file's path to path_file."""
     cmd = [ytdlp, "--ignore-config", "--no-plugin-dirs", "--newline", "--no-playlist",
            "--no-mtime", "--force-overwrites", "--concurrent-fragments", FRAGMENTS]
     if cookies_file:
         cmd += ["--cookies", cookies_file]
-    if live_now:
-        cmd.append("--live-from-start")   # stream still running: times count from its start
-    else:
-        cmd += ["--match-filters", "!is_live"]   # otherwise yt-dlp records until the stream ends
+    cmd += ["--match-filters", "!is_live"]   # otherwise yt-dlp records until the stream ends; clips: ytclip_live.py
 
     name_tag = ""
     if start is not None or end is not None:
         a = start or 0.0
         b = clock(end) if end is not None else "inf"
         cmd += ["--download-sections", f"*{clock(a)}-{b}"]
-        name_tag = f" [{name_time(a)} - {name_time(end) if end is not None else 'end'}]"
+        name_tag = clip_tag(start, end)
         if s["precise_cut"]:
             cmd.append("--force-keyframes-at-cuts")
 
+    cmd += format_args(s)
     if s["mode"] == "audio":
-        fmt = s["audio_format"]
-        codec = "mp3" if fmt == "mp3" else "mp4a"
-        cmd += ["-f", f"ba[acodec^={codec}]/ba/b", "-x", "--audio-format", fmt,
-                "--audio-quality", f"{s['audio_bitrate']}K"]
+        cmd += ["-x", "--audio-format", s["audio_format"], "--audio-quality", f"{s['audio_bitrate']}K"]
     else:
-        res = "res" if s["max_res"] == "Best" else "res:" + s["max_res"].rstrip("p")
-        if s["prefer_h264"] and s["max_res"] in ("Best", "2160p", "1440p"):
-            # YouTube's H.264 stops at 1080p, so above that the resolution has to come first
-            sort = f"lang,{res},vcodec:h264,quality,fps,hdr:12,acodec:aac"
-        elif s["prefer_h264"]:
-            sort = f"vcodec:h264,lang,{res},quality,fps,hdr:12,acodec:aac"
-        else:
-            sort = f"lang,{res},quality,fps"
-        cmd += ["-S", sort, "--merge-output-format", s["container"],
-                "--remux-video", s["container"]]
+        cmd += ["--merge-output-format", s["container"], "--remux-video", s["container"]]
 
     cmd += ["-P", str(folder), "-o", f"%(title).135B{name_tag}.%(ext)s",
             "--print-to-file", "after_move:filepath", path_file, url]
@@ -325,7 +332,7 @@ def hint_for(line):
     if "private video" in low or "members-only" in low or "join this channel" in low:
         return "This video is private or for channel members only."
     if "does not pass filter (!is_live)" in low:
-        return "This stream is still live. You can download it after it ends."
+        return "This stream is still live. Mark a part of it, or download it after it ends."
     if "live event will begin" in low or "premieres in" in low:
         return "This stream hasn't started yet."
     if "live-from-start" in low or "not available from the start" in low:

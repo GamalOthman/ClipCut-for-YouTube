@@ -46,8 +46,9 @@ echo "$@" >> "$0.log"
 """
 
 
-@unittest.skipIf(os.name == "nt", "the stand-in programs need Linux or Mac")
-class HelperTest(unittest.TestCase):
+class HelperCase(unittest.TestCase):
+    """Starts the real helper in a folder of its own."""
+
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
@@ -105,6 +106,9 @@ class HelperTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"no {kind} message; got {self.msgs}")
 
+
+@unittest.skipIf(os.name == "nt", "the stand-in programs need Linux or Mac")
+class HelperTest(HelperCase):
     def test_same_name_never_overwrites(self):
         self.start()
         for n in (1, 2, 3):

@@ -38,7 +38,7 @@ function renderVideo() {
   $("preview").disabled = $("clear").disabled = !any;
   $("dl").disabled = !any;
   if (vstate.live === "now" && !$("vmsg").textContent) {
-    setMsg("Live stream: times count from the stream start. A clip can be cut after the stream ends.", "warn");
+    setMsg("Live now: you can save a part that has already aired. Times count from the stream start.", "warn");
   }
 }
 

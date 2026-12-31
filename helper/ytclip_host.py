@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))      # the embeddable Python doesn't add the script folder by itself
 import ytclip_engine as E          # noqa: E402
+import ytclip_live as L            # noqa: E402
 
 VERSION = "2.0.0"
 IS_WINDOWS = os.name == "nt"
@@ -257,6 +258,88 @@ def remove_old_cookies():
             pass
 
 
+def ask_ytdlp(cmd):
+    """Run yt-dlp for its answer; returns (what it printed, best hint, last error line)."""
+    if job.cancelled:
+        raise L.Stopped
+    log("> " + subprocess.list2cmdline(cmd))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                text=True, encoding="utf-8", errors="replace", env=env, creationflags=E.NO_WINDOW)
+    if job.cancelled:
+        job.cancel()
+    out, err = job.proc.communicate()
+    if job.cancelled:
+        raise L.Stopped
+    hint = last_err = None
+    for line in filter(None, map(str.strip, err.splitlines())):
+        log(line)
+        hint = E.hint_for(line) or hint
+        if line.startswith("ERROR"):
+            last_err = line
+    return out, hint, last_err
+
+
+def download_live(ytdlp, ffmpeg, s, url, start, end, msg, work, path_file, cookies):
+    """A clip from a stream that is still running. Returns what run() returns, or None if the
+    stream has ended and works like any other video now."""
+    stage = "Finding that part of the stream"
+    send({"type": "progress", "pct": None, "stage": stage})
+
+    def look_up():
+        first_problem = None
+        # signed in, YouTube sometimes gives no usable formats for a running stream
+        for file in ([cookies, None] if cookies else [None]):
+            out, hint, last_err = ask_ytdlp(L.info_command(ytdlp, E.format_args(s), url, file))
+            found = L.parse_info(out)
+            if found and (L.pieces_formats(found[1]) or found[1].get("live_status") != "is_live"):
+                return found
+            if not first_problem:
+                first_problem = hint or (last_err or "").replace("ERROR: ", "") or L.NO_FORMATS
+        raise L.LiveError(first_problem)
+
+    try:
+        name, about = look_up()
+        formats = L.pieces_formats(about)
+        if not formats:
+            return None
+        # When the marks were broadcast. The extension measures it; otherwise count from the stream's start.
+        begin = about.get("release_timestamp")
+        moments = [msg.get("start_at") or (begin and begin + start), msg.get("end_at") or (begin and begin + end)]
+        if not all(moments) or moments[1] <= moments[0]:
+            raise L.LiveError("The marks don't fit this stream. Reload the YouTube page and mark the clip again.")
+        stream = L.Stream(formats, lambda: L.pieces_formats(look_up()[1]), lambda: job.cancelled, log)
+        first, last, skip = L.choose_pieces(stream, *map(float, moments))
+        log(f"live: formats {'+'.join(str(f.get('format_id')) for f in formats)}, pieces {first}-{last} of {stream.head}, "
+            f"{stream.length:g} s each, starting {skip:.2f} s into the first")
+
+        began, sent = time.monotonic(), [0.0]
+
+        def progress(done, total, size):
+            now = time.monotonic()
+            if now - sent[0] > 0.4 or done == total:
+                sent[0] = now
+                speed = size / max(now - began, 0.1) / 1024 ** 2
+                send({"type": "progress", "pct": done / total * 100, "stage": "Downloading", "detail": f"at {speed:.2f}MiB/s"})
+        parts = [work / f"part{i}.{f.get('ext') or 'mp4'}" for i, f in enumerate(formats)]
+        stream.save(first, last, parts, progress)
+
+        length = moments[1] - moments[0]
+        ext = s["audio_format"] if s["mode"] == "audio" else s["container"]
+        target = work / f"{name}{E.clip_tag(start, end)}.{ext}"
+        result = run(L.cut_command(ffmpeg, s, formats, parts, [E.probe(p, "start_time") for p in parts], skip, length, target),
+                     "Cutting", length)
+        if result[0] == 0:
+            path_file.write_text(str(target), encoding="utf-8")
+        for p in parts:
+            p.unlink(missing_ok=True)
+        return result
+    except L.Stopped:
+        return 1, None, None
+    except L.LiveError as e:
+        return 1, str(e), None
+
+
 def download(msg):
     result, final, message = "error", None, None
     cookies = cookies_open = work = None
@@ -304,8 +387,12 @@ def download(msg):
             cookies_open.flush()
 
         path_file = work / "path.txt"
-        cmd = E.build_command(ytdlp, s, url, start, end, work, str(path_file), cookies, live_now)
-        rc, hint, last_err = run(cmd, "Downloading", part_len)
+        live_clip = live_now and download_live(ytdlp, ffmpeg, s, url, start or 0.0, end, msg, work, path_file, cookies)
+        if live_clip:
+            rc, hint, last_err = live_clip
+        else:
+            rc, hint, last_err = run(E.build_command(ytdlp, s, url, start, end, work, str(path_file), cookies),
+                                     "Downloading", part_len)
         if job.cancelled:
             result = "cancelled"
         elif rc == 0:
@@ -322,7 +409,7 @@ def download(msg):
             tmp = final.with_name(final.stem + ".smaller" + final.suffix)
             crf = E.COMPRESS_LEVELS[s["compress_level"]]
             rc, _, last_err = run(E.compress_command(ffmpeg, final, tmp, crf),
-                                  "Making the file smaller", E.probe_duration(final))
+                                  "Making the file smaller", E.probe(final, "duration"))
             if rc == 0 and not job.cancelled:
                 if tmp.stat().st_size < final.stat().st_size:
                     os.replace(tmp, final)

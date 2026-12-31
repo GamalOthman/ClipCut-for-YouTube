@@ -10,9 +10,10 @@
   const st = { vid: null, start: null, end: null, live: null, offset: 0, diag: {}, previewEnd: null,
     open: false,                          // the draggable marks are showing
     chosen: { start: false, end: false }, // set by the user, not just placed there to begin with
+    zero: {},                             // live now: the clock time (s since 1970) of position 0, measured at each mark
     mode: null, max_res: null };   // picked in the drop-down for this video; null = as in Settings
   const CLIP = 30;      // seconds between the marks to begin with
-  const NOT_LIVE = "A clip can't be cut while the stream is still live. You can download it after the stream ends.";
+  const NOT_LIVE = "The stream is still running, so it can't be saved whole. Mark a part of it, or wait until it ends.";
 
   // ---- helpers -------------------------------------------------------------
   const alive = () => { try { return !!chrome.runtime.id; } catch (e) { return false; } };
@@ -88,6 +89,19 @@
     }
     return { pos: i.current, method: "media-only" };
   }
+  // Live now: when the moment on the screen was broadcast, in seconds since 1970. The helper finds
+  // the clip by this, because a stream that broke off for a while has holes in its positions.
+  function broadcastTime(i) {
+    const ing = i.ps && i.ps.ingestionTime;
+    if (ing && ing > 1e9 && ing <= i.now + 60) return ing;
+    return i.seekEnd != null && i.current != null ? i.now - Math.max(0, i.seekEnd - i.current) : null;
+  }
+  async function measure(which, vid) {   // after the video moved to a mark
+    const i = await askPage();
+    if (!i || i.error || i.ad || i.current == null || st.vid !== vid || st.live !== "now") return;
+    const t = broadcastTime(i);
+    if (t) st.zero[which] = t - i.current - st.offset;
+  }
   // stream position -> the video element's own time (they differ only on live-now streams)
   const mediaTime = (pos) => (st.live === "now" ? pos - st.offset : pos);
   const adShowing = () => { const p = getPlayer(); return !!p && p.classList.contains("ad-showing"); };
@@ -103,7 +117,12 @@
     }
     return hi != null && hi > lo ? { lo, hi } : null;
   }
-  // the last position that can be marked; a live stream keeps growing
+  // a live stream keeps growing; this is how far it is now
+  function liveEdge() {
+    const r = st.live === "now" && range();
+    return r ? r.hi + st.offset : Infinity;
+  }
+  // the last position that can be marked
   function lastPos() {
     const r = st.live === "now" ? null : range();
     return r ? r.hi : Infinity;
@@ -281,6 +300,7 @@
   function setTime(which, pos) {
     if (pos == null) return "Type a time like 1:23";
     if (pos > lastPos()) return "The video is only " + fmt(lastPos()) + " long";
+    if (pos > liveEdge()) return "The stream hasn't got that far yet";
     if (which === "end" && pos <= (st.start || 0)) return "End must be after the start";
     if (which === "start") setStart(pos); else setEnd(pos);
     jump(which);
@@ -372,10 +392,8 @@
       grip.setAttribute("aria-valuemax", Math.round(r.hi));
       grip.setAttribute("aria-valuenow", Math.round(st[which]));
     }
-    const live = st.live === "now";
     ui.go.classList.toggle("hide", !st.chosen.end);
-    ui.go.textContent = live ? "Wait for the stream to end" : "Download";
-    ui.go.title = live ? NOT_LIVE : "Choose video or audio and the resolution, then download";
+    ui.go.title = "Choose video or audio and the resolution, then download";
 
     // each time box above its mark, moved aside where it would cover the other or leave the bar
     const sw = ui.start.box.offsetWidth, ew = ui.end.box.offsetWidth, gap = 6;
@@ -390,7 +408,6 @@
   }
 
   async function openDropdown() {
-    if (st.live === "now") { toast(NOT_LIVE); return; }
     // the toolbar, where the drop-down belongs, is hidden in full screen
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
@@ -448,8 +465,12 @@
       if (i.ad) { toast("Wait for the ad to finish"); return { ok: false, error: "Wait for the ad to finish." }; }
       r = streamPosition(i);
       const live = i.isLiveNow || i.isLive ? "now" : (i.isLiveContent ? "replay" : null);
-      if (live !== st.live) { st.live = live; st.start = st.end = null; st.chosen = { start: false, end: false }; }
-      if (live === "now" && i.current != null) st.offset = r.pos - i.current;
+      if (live !== st.live) { st.live = live; st.start = st.end = null; st.chosen = { start: false, end: false }; st.zero = {}; }
+      if (live === "now" && i.current != null) {
+        st.offset = r.pos - i.current;
+        const t = broadcastTime(i);
+        if (t) st.zero[which] = t - r.pos;
+      }
     }
     if (!r || r.pos == null) r = { pos: v ? v.currentTime : null, method: "element" };
     if (r.pos == null) return { ok: false, error: "No video found." };
@@ -457,7 +478,7 @@
     if (which === "end" && st.start != null && now <= st.start) { toast("End must be after the start"); return { ok: false, error: "End must be after the start." }; }
     st.diag[which] = { pos: now, method: r.method, player: i };
     if (first) {   // near the end of the video, begin with its last part
-      st.start = Math.max(0, Math.min(now, lastPos() - CLIP));
+      st.start = Math.max(0, Math.min(now, Math.min(lastPos(), liveEdge()) - CLIP));
       openClip();
     } else if (which === "start") {
       setStart(now);
@@ -480,6 +501,10 @@
   function jump(which) {
     const v = getVideo();
     if (!v || st[which] == null || adShowing()) return;
+    if (st.live === "now") {
+      const vid = st.vid;
+      v.addEventListener("seeked", () => measure(which, vid), { once: true });
+    }
     v.currentTime = Math.max(0, mediaTime(st[which]));
   }
 
@@ -505,6 +530,7 @@
     st.chosen = { start: false, end: false };
     st.open = false;
     st.diag = {};
+    st.zero = {};
     changed();
   }
 
@@ -535,8 +561,14 @@
   // ---- download --------------------------------------------------------------
   async function download(whole, mode, maxRes = st.max_res) {
     if (!st.vid) return { ok: false, error: "Open a YouTube video first." };
-    if (st.live === "now") return { ok: false, error: NOT_LIVE };
+    const live = st.live === "now";
+    if (live && whole) return { ok: false, error: NOT_LIVE };
     if (!whole && st.start == null && st.end == null) return { ok: false, error: "Mark a start and/or end first, or download the whole video." };
+    if (live && st.end > liveEdge() + 1) return { ok: false, error: "The stream hasn't reached the end mark yet." };
+    const at = (which) => {   // when a mark was broadcast
+      const zero = st.zero[which] ?? st.zero.start ?? st.zero.end;
+      return live && zero != null ? zero + st[which] : null;
+    };
     const v = getVideo();
     const duration = v && isFinite(v.duration) && v.duration > 0 ? v.duration : null;
     if (!mode) {   // not given: use the default from Settings
@@ -545,7 +577,7 @@
     }
     return send({
       type: "download", vid: st.vid, title: title(), mode, duration,
-      start: whole ? null : st.start, end: whole ? null : st.end,
+      start: whole ? null : st.start, end: whole ? null : st.end, start_at: at("start"), end_at: at("end"),
       label: (whole ? "whole video" : `${fmt(st.start || 0)} – ${st.end != null ? fmt(st.end) : "end"}`) +
              (mode === "audio" ? ", audio only" : !maxRes ? "" : maxRes === "Best" ? ", best quality" : `, max ${maxRes}`),
       max_res: mode === "audio" ? null : maxRes,
@@ -611,6 +643,7 @@
       st.start = st.end = null;
       st.live = null;
       st.offset = 0;
+      st.zero = {};
       st.diag = {};
       st.previewEnd = null;
       st.mode = st.max_res = null;
