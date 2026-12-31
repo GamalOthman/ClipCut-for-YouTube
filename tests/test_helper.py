@@ -15,6 +15,9 @@ import unittest
 from pathlib import Path
 
 HOST = Path(__file__).resolve().parent.parent / "helper" / "ytclip_host.py"
+sys.path.insert(0, str(HOST.parent))
+import ytclip_engine as E          # noqa: E402
+
 URL = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
 COOKIES = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret\n"
 
@@ -108,10 +111,16 @@ class HelperTest(unittest.TestCase):
                          ["Title (2).mp4", "Title (3).mp4", "Title.mp4"])
         self.assertEqual(list(self.temp.iterdir()), [])
 
+    def test_clip_times_in_the_file_name(self):
+        def name(start, end):
+            cmd = E.build_command("yt-dlp", E.DEFAULTS, URL, start, end, "folder", "path.txt")
+            return cmd[cmd.index("-o") + 1].replace("%(title).135B", "Title")
+        self.assertEqual(name(4.7, 107.2), "Title [00.00.04 - 00.01.47].%(ext)s")
+        self.assertEqual(name(None, 3723), "Title [00.00.00 - 01.02.03].%(ext)s")
+        self.assertEqual(name(107, None), "Title [00.01.47 - end].%(ext)s")
+        self.assertEqual(name(None, None), "Title.%(ext)s")
+
     def test_old_work_folders_are_removed_unless_finished(self):
-        sys.path.insert(0, str(HOST.parent))
-        self.addCleanup(sys.path.remove, str(HOST.parent))
-        import ytclip_engine as E
         self.dest.mkdir()
         old = E.make_work_dir(self.dest)
         unfinished = E.make_work_dir(self.dest)

@@ -166,13 +166,19 @@ def clock(sec):
 
 
 def label(sec):
-    """Seconds -> short label like 1m30s or 1h02m03s (used in file names)."""
+    """Seconds -> short length like 1m30s or 1h02m03s."""
     sec = int(sec)
     h, rem = divmod(sec, 3600)
     m, s = divmod(rem, 60)
     if h:
         return f"{h}h{m:02d}m{s:02d}s"
     return f"{m}m{s:02d}s" if m else f"{s}s"
+
+
+def name_time(sec):
+    """Seconds -> position like 00.01.47 for file names (Windows doesn't allow ":" in them)."""
+    sec = int(sec)
+    return f"{sec // 3600:02d}.{sec % 3600 // 60:02d}.{sec % 60:02d}"
 
 
 def hms_to_sec(match):
@@ -262,7 +268,7 @@ def build_command(ytdlp, s, url, start, end, folder, path_file, cookies_file=Non
         a = start or 0.0
         b = clock(end) if end is not None else "inf"
         cmd += ["--download-sections", f"*{clock(a)}-{b}"]
-        name_tag = f" [{label(a)}-{label(end) if end is not None else 'end'}]"
+        name_tag = f" [{name_time(a)} - {name_time(end) if end is not None else 'end'}]"
         if s["precise_cut"]:
             cmd.append("--force-keyframes-at-cuts")
 
