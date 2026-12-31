@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add ClipCut to your browser</title>
+<link rel="icon" href="../extension/icons/icon48.png">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1f2328; --muted:#5f6670; --line:#d9dde3; --accent:#d93025; --on:#fff; --ok:#188038; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#17181a; --card:#202124; --text:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --accent:#f28b82; --on:#202124; --ok:#81c995; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:760px; margin:36px auto; padding:0 20px; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  h2 { font-size:18px; margin:0 0 6px; }
+  p { margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:14px; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; }
+  button { padding:7px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; cursor:pointer; }
+  button[aria-pressed=true] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); font-weight:600; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
+  .step img { display:block; width:100%; border:1px solid var(--line); border-radius:8px; margin-top:12px; }
+  .copy { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .copy code { flex:1 1 260px; padding:8px 11px; border:1px solid var(--line); border-radius:8px; background:var(--bg); font:14px/1.5 Consolas, monospace; overflow-wrap:anywhere; }
+  .copy button { background:var(--accent); border-color:var(--accent); color:var(--on); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">One last step: add ClipCut to your browser</h1>
+  <p id="intro">ClipCut isn't in the browser stores, so you add it by hand. You only do this once, and it takes about a minute.</p>
+  <nav id="browsers" aria-label="Your browser">
+    <button data-b="edge">Microsoft Edge</button>
+    <button data-b="chrome">Google Chrome</button>
+    <button data-b="brave">Brave</button>
+  </nav>
+
+  <div class="step">
+    <h2><span class="n"></span>Open the Extensions page</h2>
+    <p>Copy this address, open a new tab, paste it into the address bar and press Enter.</p>
+    <div class="copy"><code id="address"></code><button data-copy="address">Copy</button></div>
+  </div>
+  <div class="step first">
+    <h2><span class="n"></span>Turn on Developer mode</h2>
+    <p>Browsers ask for this whenever an extension doesn't come from their store. <span id="where"></span></p>
+    <img data-pic="developer-mode" alt="The Developer mode switch, outlined in red">
+  </div>
+  <div class="step first">
+    <h2><span class="n"></span>Click Load unpacked and choose the ClipCut folder</h2>
+    <p>Copy the folder below. In the window that opens, paste it into the <b>Folder</b> box and click <b>Select Folder</b>.</p>
+    <div class="copy"><code id="folder"></code><button data-copy="folder">Copy</button></div>
+    <img data-pic="load-unpacked" alt="The Load unpacked button, outlined in red">
+  </div>
+  <div class="step first">
+    <h2><span class="n"></span>Check that it worked</h2>
+    <p>A page called <b>ClipCut is in your browser</b> opens by itself. It tells you whether everything is connected.</p>
+  </div>
+  <div class="step update">
+    <h2><span class="n"></span>Click reload on ClipCut</h2>
+    <p>Then refresh any YouTube tabs you have open. Do this in each browser where you use ClipCut.</p>
+    <img data-pic="reload" alt="The reload button on the ClipCut card, outlined in red">
+  </div>
+
+  <p><button id="switch"></button></p>
+  <p class="muted">You can open this page again from the Start menu: <b>ClipCut setup guide</b>.</p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  let browser = query.get("browser");
+  if (!["edge", "chrome", "brave"].includes(browser)) browser = /Edg\//.test(navigator.userAgent) ? "edge" : navigator.brave ? "brave" : "chrome";
+  let updating = query.has("update");
+
+  // this page is in ...\ClipCut\guide, the extension in ...\ClipCut\extension
+  $("folder").textContent = decodeURIComponent(new URL("../extension", location.href).pathname).replace(/^\/(?=[A-Za-z]:)/, "").replace(/\//g, "\\");
+
+  function show() {
+    $("address").textContent = browser + "://extensions";
+    $("where").textContent = browser === "edge" ? "The switch is on the left. If you don't see it, click the ☰ menu at the top left." : "The switch is at the top right.";
+    for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.dataset.b === browser);
+    for (const i of document.querySelectorAll("img[data-pic]")) i.src = `${browser === "edge" ? "edge" : "chrome"}-${i.dataset.pic}.png`;
+    for (const e of document.querySelectorAll(".first")) e.hidden = updating;
+    for (const e of document.querySelectorAll(".update")) e.hidden = !updating;
+    $("intro").hidden = updating;
+    $("title").textContent = document.title = updating ? "One last step: reload ClipCut" : "One last step: add ClipCut to your browser";
+    $("switch").textContent = updating ? "ClipCut isn't in this browser yet" : "ClipCut is already in this browser, I'm updating";
+    let n = 0;
+    for (const s of document.querySelectorAll(".step:not([hidden]) .n")) s.textContent = `${++n}. `;
+  }
+  $("browsers").onclick = (e) => { if (e.target.dataset.b) { browser = e.target.dataset.b; show(); } };
+  $("switch").onclick = () => { updating = !updating; show(); scrollTo(0, 0); };
+  for (const b of document.querySelectorAll("[data-copy]")) b.onclick = () => {
+    const range = document.createRange();
+    range.selectNodeContents($(b.dataset.copy));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    b.textContent = document.execCommand("copy") ? "Copied ✓" : "Press Ctrl+C";
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+  };
+  show();
+</script>
+</body>
+</html>

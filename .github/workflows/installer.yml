@@ -1,0 +1,34 @@
+# Builds ClipCut-Setup.exe and tries it on a real Windows machine: install, talk to the helper, update, uninstall.
+name: Installer
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover tests
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Inno Setup
+        run: nuget install Tools.InnoSetup -Version 6.7.3 -OutputDirectory "$env:RUNNER_TEMP\inno" -ExcludeVersion
+      - name: Build
+        run: |
+          & "$env:RUNNER_TEMP\inno\Tools.InnoSetup\tools\ISCC.exe" /Qp installer\ClipCut.iss
+          Get-FileHash dist\ClipCut-Setup.exe
+      - name: Try it
+        run: tests\try_installer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClipCut-Setup
+          path: |
+            dist\ClipCut-Setup.exe
+            ${{ runner.temp }}\*.log
