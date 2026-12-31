@@ -174,6 +174,7 @@ async function startNext() {
   if (current !== job) return;   // cancelled meanwhile
   try {
     getPort().postMessage({
+      private: job.private,   // keeps it out of the helper's log
       type: "download", url: job.url, start: job.start, end: job.end, duration: job.duration,
       mode: job.mode, max_res: job.max_res, live: job.live, diag: job.diag, cookies,
     });
