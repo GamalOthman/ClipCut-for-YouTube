@@ -65,7 +65,8 @@ class HelperTest(unittest.TestCase):
         (self.root / name).write_text(json.dumps(data))
 
     def start(self, seconds="0"):
-        env = dict(os.environ, LOCALAPPDATA=str(self.home), TMPDIR=str(self.temp), FAKE_SECONDS=seconds)
+        env = dict(os.environ, LOCALAPPDATA=str(self.home), TMPDIR=str(self.temp), FAKE_SECONDS=seconds,
+                   https_proxy="http://127.0.0.1:9")      # no network: the new-version check fails at once
         self.p = subprocess.Popen([sys.executable, "-B", str(HOST)], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, env=env)
         self.addCleanup(self.stop)
@@ -119,6 +120,11 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(name(None, 3723), "Title [00.00.00 - 01.02.03].%(ext)s")
         self.assertEqual(name(107, None), "Title [00.01.47 - end].%(ext)s")
         self.assertEqual(name(None, None), "Title.%(ext)s")
+
+    def test_installer_and_extension_have_the_same_version(self):
+        repo = HOST.parent.parent
+        version = json.loads((repo / "extension" / "manifest.json").read_text())["version"]
+        self.assertIn(f'#define AppVersion "{version}"', (repo / "installer" / "ClipCut.iss").read_text())
 
     def test_old_work_folders_are_removed_unless_finished(self):
         self.dest.mkdir()

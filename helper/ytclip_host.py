@@ -11,12 +11,14 @@ Never print() here: stdout is the channel to the browser. Notes go to helper.log
 
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -106,7 +108,7 @@ def update_ytdlp():
     Returns (ok, message)."""
     cmd = E.ytdlp_update_cmd()
     if not cmd:
-        return False, "Don't know how to update yt-dlp here. Run Setup.bat again."
+        return False, "Don't know how to update yt-dlp here. Run ClipCut Setup again."
     with tools_lock:
         rc, out = run_quiet(cmd, 600)
         log("yt-dlp -U: " + out.replace("\n", " | "))
@@ -118,6 +120,21 @@ def update_ytdlp():
         read_version()
     last = out.splitlines()[-1] if out else ""
     return rc == 0, last or ("Updated." if rc == 0 else "Update failed.")
+
+
+LATEST_URL = "https://api.github.com/repos/GamalOthman/ClipCut-for-YouTube/releases/latest"
+
+
+def check_new_version():
+    """Ask GitHub for the newest ClipCut version. The extension shows a notice; nothing is installed."""
+    try:
+        req = urllib.request.Request(LATEST_URL, headers={"User-Agent": "ClipCut"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            tag = str(json.load(r).get("tag_name") or "")
+        if re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            E.save_state(latest=tag[1:])
+    except (OSError, ValueError, AttributeError) as e:
+        log(f"Couldn't check for a new ClipCut: {e!r}")
 
 
 def start_update(then=None):
@@ -132,6 +149,7 @@ def start_update(then=None):
         finally:
             with count_lock:
                 updating["count"] -= 1
+        check_new_version()            # after the count, so a waiting download doesn't wait for this
         if then:
             then(*result)
     threading.Thread(target=work, daemon=True).start()
@@ -256,7 +274,7 @@ def download(msg):
             raise RuntimeError("Not a YouTube video link.")
         if not ytdlp or not ffmpeg:
             missing = " and ".join(n for n, p in (("yt-dlp", ytdlp), ("ffmpeg", ffmpeg)) if not p)
-            raise RuntimeError(f"{missing} is missing. Run Setup.bat again.")
+            raise RuntimeError(f"{missing} is missing. Run ClipCut Setup again.")
         if start is not None and end is not None and end <= start:
             raise RuntimeError("End must be after the start.")
         if live_now and end is None:
@@ -374,6 +392,7 @@ def info_fields():
         "version": VERSION, "busy": job.busy(), "updating": bool(updating["count"]),
         "tools": tools_found(), "ytdlp_version": ytdlp_version["value"],
         "tool_paths": {n: E.tool(n) for n in ("yt-dlp", "ffmpeg", "deno")},
+        "latest": E.load_state().get("latest"),
         "settings": s, "dest_name": Path(s["dest"]).name,
     }
 

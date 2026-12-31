@@ -9,6 +9,9 @@
 Save just the part of a YouTube video you need, right from the player.
 No copying links, no typing times, no download websites.
 
+Meant for **openly licensed videos** (such as [Creative Commons](https://support.google.com/youtube/answer/2797468)),
+your own uploads, and videos whose owner lets you save them.
+
 [![Download](https://img.shields.io/github/v/release/GamalOthman/ClipCut-for-YouTube?label=download&color=d93025)](https://github.com/GamalOthman/ClipCut-for-YouTube/releases/latest)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![Edge | Chrome | Brave](https://img.shields.io/badge/Edge%20%7C%20Chrome%20%7C%20Brave-111%2B-0A7CFF)
@@ -45,17 +48,34 @@ With ClipCut you press **`[`** where the part starts, **`]`** where it ends, and
 <br><sub>The toolbar drop-down: check, nudge or preview your marks, then download.</sub>
 </div>
 
-## Install in 3 steps
+## Install
 
 > **Needs:** Windows 10 or 11 (64-bit) and Microsoft Edge, Google Chrome or Brave.
 
-1. **Download** the latest `ClipCut-for-YouTube-vX.Y.Z.zip` from [**Releases**](https://github.com/GamalOthman/ClipCut-for-YouTube/releases/latest) and extract it.
-   *Tip: if Windows warns about files from the internet, right-click the zip → Properties → tick **Unblock** → OK, then extract.*
-2. **Double-click `Setup.bat`.** It looks for Python, yt-dlp, ffmpeg and Deno on your PC, uses what's already there, and downloads only what's missing, into your own user folder. No admin rights needed. *(If Windows shows "Windows protected your PC", click **More info → Run anyway**.)*
-3. **Load the extension** (first time only). Setup copies the folder path for you and opens Edge's Extensions page (in Chrome go to `chrome://extensions`, in Brave `brave://extensions`):
-   turn on **Developer mode** → click **Load unpacked** → paste the path → **Select Folder**.
+1. **Download [`ClipCut-Setup.exe`](https://github.com/GamalOthman/ClipCut-for-YouTube/releases/latest)** and open it.
+   Before it changes anything, it lists what it will install, what it will download and what you already have.
+2. **Add ClipCut to your browser.** Setup opens a short guide with pictures and copy buttons. You only do this once:
+   turn on **Developer mode**, click **Load unpacked**, and choose the ClipCut folder.
+3. **Done.** A page tells you that everything is connected. Open any YouTube video: the ✂️ icon is in the player bar, next to the settings gear.
 
-Open any YouTube video: the ✂️ icon is in the player bar, next to the settings gear.
+<div align="center">
+<img src="installer/guide/edge-load-unpacked.png" width="600" alt="Edge's Extensions page with Developer mode on and the Load unpacked button outlined in red">
+<br><sub>A picture from the guide: the Load unpacked button in Edge.</sub>
+</div>
+
+### Windows shows "Windows protected your PC"
+
+That's expected. Windows shows this for new programs that don't have a paid publisher certificate, and ClipCut is a free project without one. If you downloaded `ClipCut-Setup.exe` from [this repository's Releases page](https://github.com/GamalOthman/ClipCut-for-YouTube/releases), click **More info → Run anyway**.
+
+### What Setup puts on your PC
+
+| | |
+|---|---|
+| **Where** | One folder, `%LOCALAPPDATA%\ClipCut`, for your Windows account only. No admin rights. |
+| **The ClipCut helper** | A small program your browser starts when you use ClipCut. It doesn't start with Windows. |
+| **Tools it needs** | [Python](https://www.python.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/) and [Deno](https://deno.com/). Setup uses the ones you already have and downloads only what's missing (about 270 MB if you have none) from python.org and GitHub. |
+| **Registry** | One entry each for Edge, Chrome and Brave, so they can find the helper, and the usual uninstall entry. |
+| **Your YouTube sign-in** | Stays on your PC. It's used only to download from YouTube, through a temporary file that's deleted right after. |
 
 ## How to use it
 
@@ -89,24 +109,25 @@ Browsers don't let extensions run programs, so ClipCut has two parts. The **exte
 ## Updating
 
 - **yt-dlp:** updates itself about once a week, together with Deno if Setup downloaded it. A download you start meanwhile waits and then begins. If downloads suddenly stop working, open **Settings → Update tools**.
-- **ClipCut:** download the new release, run its `Setup.bat` (it skips anything you already have), then click reload on ClipCut on your browser's Extensions page and refresh your YouTube tabs.
+- **ClipCut:** when a new version is out, the toolbar drop-down shows a link. Download the new `ClipCut-Setup.exe` and open it (it keeps your settings and anything it already downloaded), then follow its guide: click reload on ClipCut on the Extensions page and refresh your YouTube tabs. ClipCut never updates itself.
+- **Coming from 2.2.0 or older (`Setup.bat`):** just open `ClipCut-Setup.exe`. It updates the same folder.
 
 ## Uninstall
 
-Run `Uninstall.bat`, then click **Remove** on ClipCut on your browser's Extensions page (`edge://extensions`, `chrome://extensions` or `brave://extensions`). This deletes everything Setup downloaded, plus settings and the log, from `%LOCALAPPDATA%\ClipCut`. Tools you installed yourself are never touched.
+Open Windows **Settings → Apps**, find **ClipCut for YouTube** and choose **Uninstall**. This deletes everything Setup downloaded, plus settings and the log. Your clips and the tools you installed yourself stay. Then click **Remove** on ClipCut on your browser's Extensions page (`edge://extensions`, `chrome://extensions` or `brave://extensions`).
 
 ## FAQ
 
 <details>
 <summary><b>Is it safe? What does it do with my cookies?</b></summary>
 
-ClipCut is open source, so you can read every line. Your YouTube cookies are passed only to yt-dlp on your own PC, in a temporary file that's deleted right after the download. Nothing is sent to any server except YouTube itself.
+ClipCut is open source, so you can read every line. Your YouTube cookies are passed only to yt-dlp on your own PC, in a temporary file that's deleted right after the download. Your cookies go to no server except YouTube itself. ClipCut has no server, account, ads or tracking. About once a week it asks GitHub whether yt-dlp, Deno or ClipCut has a new version.
 </details>
 
 <details>
 <summary><b>Why isn't it in the Chrome Web Store or Edge Add-ons?</b></summary>
 
-Store rules don't allow extensions that download YouTube videos, and a store can't install the helper program anyway. That's why ClipCut is installed from this page in developer mode.
+Chrome's store doesn't accept extensions that download YouTube videos, even openly licensed ones, and a store can't install the helper program anyway. That's why ClipCut is installed from this page in developer mode.
 </details>
 
 <details>
@@ -131,18 +152,24 @@ Not yet. ClipCut is Windows-only for now, and works with Edge, Chrome and Brave 
 
 | You see | Fix |
 |---|---|
-| "The helper isn't installed" | Run `Setup.bat`, then refresh the YouTube tab. |
-| "The helper doesn't accept this extension" | Run `Setup.bat` again. |
-| "Missing: yt-dlp / ffmpeg / deno" | Run `Setup.bat` again. |
+| "The helper isn't installed" | Run `ClipCut-Setup.exe`, then refresh the YouTube tab. |
+| "The helper doesn't accept this extension" | Run `ClipCut-Setup.exe` again. |
+| "Missing: yt-dlp / ffmpeg / deno" | Run `ClipCut-Setup.exe` again. |
 | "Reload this YouTube page" (in the drop-down) | Press F5 on the YouTube tab. |
 | "YouTube's puzzle couldn't be solved" | **Settings → Update tools**. |
-| Setup fails while downloading | Your network may block it; try another network and run `Setup.bat` again. |
+| Setup fails while downloading | Your network may block it; try another network and run `ClipCut-Setup.exe` again. |
 
 The helper keeps a log at `%LOCALAPPDATA%\ClipCut\helper.log`. Attach it when you [open an issue](https://github.com/GamalOthman/ClipCut-for-YouTube/issues), after checking that it contains nothing you'd rather keep private.
 
-## Use responsibly
+## What ClipCut is for
 
-Download only videos you have the right to keep, such as your own uploads, videos whose creator allows it, or content under a free licence. YouTube's terms of service don't allow downloading in general. You are responsible for how you use ClipCut.
+ClipCut is made for saving parts of videos you're allowed to save:
+
+- **Openly licensed videos**, such as Creative Commons. To find them, search on YouTube and choose **Filters → Creative Commons**. The licence is shown in the video's description. Remember to credit the creator.
+- **Your own uploads.**
+- **Videos whose owner gave you permission.**
+
+Please don't use it for anything else. YouTube's terms of service don't allow downloading in general, whatever the video's licence, so check them too. You are responsible for how you use ClipCut. ClipCut doesn't remove copy protection (DRM).
 
 ClipCut is an independent project and is not affiliated with or endorsed by YouTube or Google. YouTube is a trademark of Google LLC.
 
@@ -156,6 +183,10 @@ ClipCut stands on the shoulders of great open-source projects:
 Setup downloads them from their official sources; they are not included in this repository.
 
 Screenshots show frames from *Big Buck Bunny* © Blender Foundation ([peach.blender.org](https://peach.blender.org)), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+## Build the installer yourself
+
+`ClipCut-Setup.exe` is made from this repository with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or newer: open `installer\ClipCut.iss` and click **Compile**. The result is in `dist`. GitHub also [builds and tests it on Windows](.github/workflows/installer.yml) for every change.
 
 ## Made with Claude
 
