@@ -21,6 +21,7 @@ $HelpDir  = Join-Path $Root 'helper'
 $HostName = 'com.ytclip.helper'
 $ExtId    = 'dabeipjbcabghpeneiepbikhbdnolcnc'   # fixed by the "key" in the extension's manifest.json
 $PyVer    = '3.12.10'
+$MinDeno  = [version]'2.3.0'                      # oldest Deno that current yt-dlp accepts
 $MinYtdlp = '2025.11.12'                          # first yt-dlp that solves YouTube's puzzle with Deno
 
 $Urls = @{
@@ -106,6 +107,14 @@ function Get-YtdlpVersion($exe) {
   $out = Run-Quiet $exe @('--version')
   if (-not $out) { return $null }
   return "$($out[-1])".Trim()
+}
+
+function Get-DenoVersion($exe) {
+  # "deno 2.5.6 (stable, ...)" -> 2.5.6; $null if it doesn't run
+  if (-not $exe -or -not (Test-Path $exe)) { return $null }
+  $out = Run-Quiet $exe @('--version')
+  if ($out -and "$($out[0])" -match 'deno (\d+\.\d+\.\d+)') { return [version]$Matches[1] }
+  return $null
 }
 
 function Get-YtdlpUpdateCmd($exe) {
@@ -255,14 +264,16 @@ try {
   # ---------------------------------------------------------------- Deno
   Step '5/6  Deno (solves YouTube''s puzzle)'
   $dn = Find-OnPath 'deno'
-  $dv = if ($dn) { Run-Quiet $dn @('--version') } else { $null }
-  if ($dv -and ($dv[0] -match 'deno (\d+)\.') -and [int]$Matches[1] -ge 2) {
-    Say "   found on your PC: $dn ($($dv[0]))" 'Green'
+  $dv = Get-DenoVersion $dn
+  if ($dv -and $dv -ge $MinDeno) {
+    Say "   found on your PC: $dn (version $dv)" 'Green'
     Remove-Private @((Join-Path $Bin 'deno.exe')) 'Deno'
   } else {
-    if ($dn) { Say "   the Deno on your PC is too old ($($dv | Select-Object -First 1)); using a private copy" 'Yellow' }
+    if ($dn) { Say "   the Deno on your PC is too old (version $dv; $MinDeno or newer is needed); using a private copy" 'Yellow' }
     $dn = Join-Path $Bin 'deno.exe'
-    if (-not (Test-Path $dn)) {
+    $dv = Get-DenoVersion $dn
+    if (-not $dv -or $dv -lt $MinDeno) {
+      if ($dv) { Say "   the copy Setup downloaded earlier is too old (version $dv)" }
       Say '   downloading (about 40 MB)'
       $z = Join-Path $Tmp 'deno.zip'
       Fetch $Urls.deno $z

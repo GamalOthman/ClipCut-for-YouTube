@@ -200,7 +200,9 @@
     }));
   }
 
-  document.addEventListener("click", () => closeMenu(), true);
+  document.addEventListener("click", (e) => {   // a click elsewhere closes the menu; the menu and its button handle their own
+    if (!e.target.closest || !e.target.closest(".ytclip-menu, .ytclip-btn, .ytclip-float")) closeMenu();
+  }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); }, true);
 
   // ---- marks -----------------------------------------------------------------

@@ -85,8 +85,9 @@ E.use_tools()
 
 # ---- tools and updates ------------------------------------------------------------------
 tools_lock = threading.Lock()
+count_lock = threading.Lock()
 ytdlp_version = {"value": None}
-updating = {"on": False}
+updating = {"count": 0}            # updates running or about to run
 
 
 def tools_found():
@@ -101,29 +102,47 @@ def read_version():
 
 
 def update_ytdlp():
-    """Update the yt-dlp in use (pip or yt-dlp -U, as Setup decided). Returns (ok, message)."""
+    """Update the yt-dlp in use (pip or yt-dlp -U, as Setup decided), and Deno if Setup downloaded it.
+    Returns (ok, message)."""
     cmd = E.ytdlp_update_cmd()
     if not cmd:
         return False, "Don't know how to update yt-dlp here. Run Setup.bat again."
     with tools_lock:
-        updating["on"] = True
-        try:
-            rc, out = run_quiet(cmd, 600)
-            log("yt-dlp -U: " + out.replace("\n", " | "))
-            E.save_state(last_update=time.time())
-            read_version()
-        finally:
-            updating["on"] = False
+        rc, out = run_quiet(cmd, 600)
+        log("yt-dlp -U: " + out.replace("\n", " | "))
+        deno_cmd = E.deno_update_cmd()
+        if deno_cmd:                   # a failure here is only logged: the current Deno keeps working
+            deno_out = run_quiet(deno_cmd, 300)[1]
+            log("deno upgrade: " + deno_out.replace("\n", " | "))
+        E.save_state(last_update=time.time())
+        read_version()
     last = out.splitlines()[-1] if out else ""
     return rc == 0, last or ("Updated." if rc == 0 else "Update failed.")
 
 
+def start_update(then=None):
+    """Update in the background. Counted before the thread starts, so a download that arrives
+    right after always sees it and waits."""
+    with count_lock:
+        updating["count"] += 1
+
+    def work():
+        try:
+            result = update_ytdlp()
+        finally:
+            with count_lock:
+                updating["count"] -= 1
+        if then:
+            then(*result)
+    threading.Thread(target=work, daemon=True).start()
+
+
 def maybe_auto_update():
     st = E.load_state()
-    if updating["on"] or job.busy() or not E.ytdlp_update_cmd():
+    if updating["count"] or job.busy() or not E.ytdlp_update_cmd():
         return
     if time.time() - st.get("last_update", 0) > UPDATE_EVERY:
-        threading.Thread(target=update_ytdlp, daemon=True).start()
+        start_update()
 
 
 # ---- one download at a time -------------------------------------------------------------
@@ -152,11 +171,15 @@ job = Job()
 
 def run(cmd, stage, total):
     """Run a command, forward progress, return (exit code, best hint, last error line)."""
+    if job.cancelled:
+        return 1, None, None
     log("> " + subprocess.list2cmdline(cmd))
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
                                 errors="replace", env=env, creationflags=E.NO_WINDOW)
+    if job.cancelled:                  # cancelled while the program was starting
+        job.cancel()
     hint, last_err, last_sent, slow = None, None, 0.0, False
     meter = E.SpeedMeter()
     send({"type": "progress", "pct": None, "stage": stage})
@@ -193,10 +216,31 @@ def run(cmd, stage, total):
     return job.proc.wait(), hint, last_err
 
 
+def wait_for_update():
+    if updating["count"] and not job.cancelled:
+        send({"type": "status", "text": "Updating yt-dlp first. Your download starts right after."})
+        while updating["count"] and not job.cancelled:
+            time.sleep(0.2)
+
+
+COOKIE_PREFIX = "ytclip_ck_"
+
+
+def remove_old_cookies():
+    """Delete cookie files left behind if the helper was stopped suddenly. A file that another
+    browser's helper is using stays: it holds it open, and Windows refuses to delete open files."""
+    for p in Path(tempfile.gettempdir()).glob(COOKIE_PREFIX + "*.txt"):
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
 def download(msg):
     result, final, message = "error", None, None
-    temp_files = []
+    cookies = cookies_open = work = None
     try:
+        wait_for_update()
         s = E.load_settings()
         if msg.get("mode") in ("video", "audio"):
             s["mode"] = msg["mode"]
@@ -218,6 +262,8 @@ def download(msg):
         if live_now and end is None:
             raise RuntimeError("This stream is still live. Mark an end too, or wait until the stream ends.")
         Path(s["dest"]).mkdir(parents=True, exist_ok=True)
+        E.remove_old_work_dirs(s["dest"])
+        work = E.make_work_dir(s["dest"])
 
         duration = msg.get("duration")
         duration = float(duration) if duration else None
@@ -227,29 +273,29 @@ def download(msg):
             stop = end if end is not None else duration
             part_len = (stop - (start or 0.0)) if stop else None
 
-        cookies = None                           # this browser's YouTube cookies, sent by the extension
+        # this browser's YouTube cookies, sent by the extension; kept open, see remove_old_cookies
         if (msg.get("cookies") or "").count("\n") > 1:
-            fd, cookies = tempfile.mkstemp(prefix="ytclip_ck_", suffix=".txt")
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-                f.write(msg["cookies"])
-            temp_files.append(cookies)
+            fd, cookies = tempfile.mkstemp(prefix=COOKIE_PREFIX, suffix=".txt")
+            cookies_open = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
+            cookies_open.write(msg["cookies"])
+            cookies_open.flush()
 
-        fd, path_file = tempfile.mkstemp(prefix="ytclip_", suffix=".txt")
-        os.close(fd)
-        temp_files.append(path_file)
-        cmd = E.build_command(ytdlp, s, url, start, end, path_file, cookies, live_now)
+        path_file = work / "path.txt"
+        cmd = E.build_command(ytdlp, s, url, start, end, work, str(path_file), cookies, live_now)
         rc, hint, last_err = run(cmd, "Downloading", part_len)
         if job.cancelled:
             result = "cancelled"
         elif rc == 0:
-            lines = [l.strip() for l in Path(path_file).read_text(encoding="utf-8", errors="replace").splitlines()]
+            lines = [l.strip() for l in path_file.read_text(encoding="utf-8", errors="replace").splitlines()]
             lines = [l for l in lines if l]
-            final = Path(lines[-1]) if lines else None
+            if not lines:
+                raise RuntimeError("The download finished, but no file was saved.")
+            final = Path(lines[-1])
             result = "ok"
         else:
             message = hint or (last_err or "Download failed.").replace("ERROR: ", "")
 
-        if result == "ok" and s["mode"] == "video" and s["compress"] and final and final.exists():
+        if result == "ok" and s["mode"] == "video" and s["compress"]:
             tmp = final.with_name(final.stem + ".smaller" + final.suffix)
             crf = E.COMPRESS_LEVELS[s["compress_level"]]
             rc, _, last_err = run(E.compress_command(ffmpeg, final, tmp, crf),
@@ -263,16 +309,26 @@ def download(msg):
                     pass
                 result = "cancelled" if job.cancelled else "error"
                 message = None if job.cancelled else "Downloaded, but making it smaller failed."
+        if final:
+            try:
+                final = E.move_to_free_name(final, s["dest"])
+            except OSError as e:       # keep the finished clip where it is
+                log(f"Couldn't move the clip out of its work folder: {e!r}")
+                work = None
     except Exception as e:  # report anything unexpected to the panel
         log(f"Error: {e!r}")
         message = str(e)
         result = "cancelled" if job.cancelled else "error"
     finally:
-        for f in temp_files:
+        if cookies:
             try:
-                os.remove(f)
-            except OSError:
-                pass
+                if cookies_open:
+                    cookies_open.close()
+                os.remove(cookies)
+            except OSError as e:
+                log(f"Couldn't delete the cookie file: {e!r}")
+        if work:
+            E.remove_work_dir(work)
         job.proc = None
         log(f"done: {result} {final or message or ''}")
         send({"type": "done", "result": result, "file": str(final) if final else None,
@@ -315,7 +371,7 @@ def choose_folder(current):
 def info_fields():
     s = E.load_settings()
     return {
-        "version": VERSION, "busy": job.busy(), "updating": updating["on"],
+        "version": VERSION, "busy": job.busy(), "updating": bool(updating["count"]),
         "tools": tools_found(), "ytdlp_version": ytdlp_version["value"],
         "tool_paths": {n: E.tool(n) for n in ("yt-dlp", "ffmpeg", "deno")},
         "settings": s, "dest_name": Path(s["dest"]).name,
@@ -340,18 +396,13 @@ def handle(msg):
             reply(msg, chosen=path, **info_fields())
         threading.Thread(target=pick, daemon=True).start()
     elif kind == "update_tools":
-        def upd():
-            if job.busy():
-                reply(msg, ok=False, message="Wait for the download to finish first.")
-                return
-            ok, text = update_ytdlp()
-            reply(msg, ok=ok, message=text, **info_fields())
-        threading.Thread(target=upd, daemon=True).start()
+        if job.busy():
+            reply(msg, ok=False, message="Wait for the download to finish first.")
+        else:
+            start_update(lambda ok, text: reply(msg, ok=ok, message=text, **info_fields()))
     elif kind == "download":
         if job.busy():
             send({"type": "done", "result": "error", "message": "A download is already running."})
-        elif updating["on"]:
-            send({"type": "done", "result": "error", "message": "yt-dlp is updating. Try again in a minute."})
         else:
             job.cancelled = False
             job.thread = threading.Thread(target=download, args=(msg,), daemon=True)
@@ -364,6 +415,7 @@ def handle(msg):
 
 def main():
     log(f"helper {VERSION} started (Python {sys.version.split()[0]}, tools in {E.BIN_DIR})")
+    remove_old_cookies()
     threading.Thread(target=read_version, daemon=True).start()
     while True:
         try:
@@ -380,6 +432,8 @@ def main():
             if msg.get("id") is not None:
                 reply(msg, ok=False, message=str(e))
     job.cancel()
+    if job.thread:
+        job.thread.join(10)      # let it delete the cookie file and the unfinished download
     log("helper stopped")
     os._exit(0)
 

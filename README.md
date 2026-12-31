@@ -88,7 +88,7 @@ Browsers don't let extensions run programs, so ClipCut has two parts. The **exte
 
 ## Updating
 
-- **yt-dlp:** updates itself about once a week. If downloads suddenly stop working, open **Settings → Update tools**.
+- **yt-dlp:** updates itself about once a week, together with Deno if Setup downloaded it. A download you start meanwhile waits and then begins. If downloads suddenly stop working, open **Settings → Update tools**.
 - **ClipCut:** download the new release, run its `Setup.bat` (it skips anything you already have), then click reload on ClipCut on your browser's Extensions page and refresh your YouTube tabs.
 
 ## Uninstall
